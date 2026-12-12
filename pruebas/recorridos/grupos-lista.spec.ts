@@ -1,12 +1,12 @@
 import { expect, test, type Page } from '@playwright/test'
 import { abrir, es, esCelular } from './ayuda.ts'
 
-const t = es.intereses
+const t = es.grupos
 const ev = es.agenda.evento
 const cr = es.agenda.crear
 
-// Miércoles 12 de enero de 2027: Josefa administra Puente y le interesan IA e Impacto (Impacto lo creó ella)
-const TEMAS = '/grupo/intereses?maqueta=lista&hoy=2027-01-12'
+// Miércoles 12 de enero de 2027: Josefa administra Puente y está en Casa Palo Alto, IA, Impacto (lo creó ella) y Los Ángeles
+const TEMAS = '/grupo/grupos?maqueta=lista&hoy=2027-01-12'
 const TEMAS_SIN_SENAL = `${TEMAS}&sinsenal`
 const AGENDA = '/agenda?maqueta=lista&hoy=2027-01-12'
 const PLAID = '/agenda/charla-plaid?maqueta=lista&hoy=2027-01-12'
@@ -16,7 +16,9 @@ const PLAID_MIEMBRO = '/agenda/charla-plaid?maqueta=miembro&hoy=2027-01-12'
 const aviso = (page: Page, texto: string) => page.getByRole('status').filter({ hasText: texto })
 // El botón que abre un tema (su nombre empieza por el del tema)
 const abre = (page: Page, tema: string) => page.getByRole('button', { name: new RegExp(`^${tema}\\b`) })
-// La tarjeta de un tema en la lista, con su «Me interesa» o «Te interesa»
+// En la tarjeta, la línea de quiénes están dice «Tú» si estás
+const teCuenta = (page: Page, tema: string) => tarjeta(page, tema).getByText(/(^|, )Tú(,| y |$)/)
+// La tarjeta de un grupo en la lista: con «Me sumo» donde no estás, y quiénes están («Tú, Catalina…») donde sí
 const tarjeta = (page: Page, tema: string) => page.getByRole('listitem').filter({ has: abre(page, tema) })
 // El tema abierto: pantalla entera en el celular, tarjeta a la derecha en el computador
 const abierto = (page: Page, tema: string) => (esCelular(page) ? page.getByRole('main') : page.getByRole('region', { name: tema }))
@@ -31,18 +33,22 @@ const eventoDelDia = (page: Page, titulo: string) => page.getByRole('button', { 
 // A otra sección con la barra de secciones
 const irA = (page: Page, seccion: string) => page.getByRole('navigation', { name: es.navegacion }).getByRole('link', { name: seccion }).click()
 
-test.describe('Intereses: temas', () => {
-  test('Grupo tiene Estadías | Intereses y los 4 temas van por nombre', async ({ page }) => {
+test.describe('Grupos: lista y grupo abierto', () => {
+  test('Grupo tiene Estadías | Grupos y los 6 grupos van por nombre', async ({ page }) => {
     await abrir(page, TEMAS)
     const vista = page.getByRole('group', { name: t.grupo.queVer })
     await expect(vista.getByRole('button', { name: t.comun.titulo })).toHaveAttribute('aria-pressed', 'true')
     await expect(vista.getByRole('button', { name: t.comun.estadias })).toHaveAttribute('aria-pressed', 'false')
-    const nombres = page.getByRole('main').getByRole('listitem').getByRole('button', { name: /^(Fintech|Hardware|IA|Impacto)\b/ })
-    await expect(nombres).toHaveCount(4)
-    for (const [i, tema] of ['Fintech', 'Hardware', 'IA', 'Impacto'].entries()) await expect(nombres.nth(i)).toContainText(tema)
-    // A Josefa le interesan IA e Impacto
-    await expect(tarjeta(page, 'IA').getByText(t.comun.teInteresa)).toBeVisible()
-    await expect(tarjeta(page, 'Impacto').getByText(t.comun.teInteresa)).toBeVisible()
+    const nombres = page.getByRole('main').getByRole('listitem').getByRole('button', { name: /^(Casa Palo Alto|Fintech|Hardware|IA|Impacto|Los Ángeles)\b/ })
+    await expect(nombres).toHaveCount(6)
+    for (const [i, tema] of ['Casa Palo Alto', 'Fintech', 'Hardware', 'IA', 'Impacto', 'Los Ángeles'].entries()) await expect(nombres.nth(i)).toContainText(tema)
+    // Josefa está en Casa Palo Alto, IA, Impacto y Los Ángeles: ahí dice «Tú» y no hay «Me sumo»
+    for (const tema of ['Casa Palo Alto', 'IA', 'Impacto', 'Los Ángeles']) {
+      await expect(teCuenta(page, tema)).toBeVisible()
+      await expect(tarjeta(page, tema).getByRole('button', { name: t.comun.meInteresa })).toHaveCount(0)
+    }
+    // En Fintech no, y ahí está «Me sumo»
+    await expect(teCuenta(page, 'Fintech')).toHaveCount(0)
     await expect(tarjeta(page, 'Fintech').getByRole('button', { name: t.comun.meInteresa })).toBeVisible()
     // Se vuelve a Estadías con el mismo control
     await vista.getByRole('button', { name: t.comun.estadias }).click()
@@ -50,18 +56,18 @@ test.describe('Intereses: temas', () => {
     await expect(page.getByText(es.grupo.hayAlla(12, 14))).toBeVisible()
   })
 
-  test('«Me interesa» te suma y «Deshacer» te saca', async ({ page }) => {
+  test('«Me sumo» te suma y «Deshacer» te saca', async ({ page }) => {
     await abrir(page, TEMAS)
     await tarjeta(page, 'Fintech').getByRole('button', { name: t.comun.meInteresa }).click()
     await expect(aviso(page, t.grupo.teSumaste('Fintech'))).toBeVisible()
-    await expect(tarjeta(page, 'Fintech').getByText(t.comun.teInteresa)).toBeVisible()
+    await expect(teCuenta(page, 'Fintech')).toBeVisible()
     await expect(tarjeta(page, 'Fintech').getByRole('button', { name: t.comun.meInteresa })).toHaveCount(0)
     await aviso(page, t.grupo.teSumaste('Fintech')).getByRole('button', { name: es.deshacer }).click()
     await expect(tarjeta(page, 'Fintech').getByRole('button', { name: t.comun.meInteresa })).toBeVisible()
-    await expect(tarjeta(page, 'Fintech').getByText(t.comun.teInteresa)).toHaveCount(0)
+    await expect(teCuenta(page, 'Fintech')).toHaveCount(0)
   })
 
-  test('en un tema, «Ya no me interesa» te saca y «Deshacer» te devuelve', async ({ page }) => {
+  test('en un grupo, «Salir del grupo» te saca y «Deshacer» te devuelve', async ({ page }) => {
     await abrir(page, TEMAS)
     await abrirTema(page, 'IA')
     const d = abierto(page, 'IA')
@@ -72,7 +78,7 @@ test.describe('Intereses: temas', () => {
     await expect(d.getByRole('button', { name: t.comun.yaNoMeInteresa })).toBeVisible()
   })
 
-  test('un tema nuevo pide nombre, no repite y queda con «Te interesa»', async ({ page }) => {
+  test('un grupo nuevo pide nombre, no repite y se abre con «Creaste…»', async ({ page }) => {
     await abrir(page, TEMAS)
     await page.getByRole('button', { name: /^Nuevo/ }).first().click()
     const nombre = page.getByRole('textbox', { name: t.editar.nombre })
@@ -88,8 +94,11 @@ test.describe('Intereses: temas', () => {
     await page.getByRole('textbox', { name: new RegExp(`^${t.editar.deQueTrata}`) }).fill('Colegios y universidades.')
     await crear.click()
     await expect(aviso(page, t.grupo.creaste('Educación'))).toBeVisible()
-    await expect(tarjeta(page, 'Educación').getByText(t.comun.teInteresa)).toBeVisible()
-    await expect(tarjeta(page, 'Educación').getByText('Colegios y universidades.')).toBeVisible()
+    // Se abre el grupo nuevo, contigo adentro
+    const nuevo = abierto(page, 'Educación')
+    await expect(nuevo.getByRole('heading', { name: 'Educación', exact: true })).toBeVisible()
+    await expect(nuevo.getByText('Colegios y universidades.')).toBeVisible()
+    await expect(nuevo.getByRole('button', { name: t.comun.yaNoMeInteresa })).toBeVisible()
   })
 
   test('Impacto es de Josefa: se edita y se borra al tiro, con «Deshacer»', async ({ page }) => {
@@ -134,21 +143,22 @@ test.describe('Intereses: temas', () => {
     await expect(page.getByText(t.comun.soloParaLosDe('Fintech'))).toHaveCount(0)
   })
 
-  test('sin señal, «Me interesa» avisa que falta conexión', async ({ page }) => {
+  test('sin señal, «Me sumo» avisa que falta conexión', async ({ page }) => {
     await abrir(page, TEMAS_SIN_SENAL)
     const boton = tarjeta(page, 'Fintech').getByRole('button', { name: t.comun.meInteresa })
     await expect(boton).toHaveAttribute('aria-disabled', 'true')
     // Se ve apagado, pero al tocarlo explica por qué
     await boton.click({ force: true })
     await expect(aviso(page, t.comun.necesitasConexion)).toBeVisible()
-    await expect(tarjeta(page, 'Fintech').getByText(t.comun.teInteresa)).toHaveCount(0)
+    await expect(aviso(page, t.grupo.teSumaste('Fintech'))).toHaveCount(0)
+    await expect(teCuenta(page, 'Fintech')).toHaveCount(0)
   })
 
   test('en el computador el tema queda a la derecha', async ({ page }) => {
     test.skip(esCelular(page), 'La columna del lado es del computador')
     await abrir(page, TEMAS)
     // Sin elegir ninguno, queda abierto el primero
-    await expect(page.getByRole('region', { name: 'Fintech' })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Casa Palo Alto' })).toBeVisible()
     await abre(page, 'IA').click()
     const lado = page.getByRole('region', { name: 'IA' })
     await expect(lado.getByRole('heading', { name: 'IA', exact: true })).toBeVisible()
@@ -161,7 +171,7 @@ test.describe('Intereses: temas', () => {
   })
 })
 
-test.describe('Intereses: eventos primero para un tema', () => {
+test.describe('Grupos: eventos primero para un tema', () => {
   test('en la Agenda, la Charla en Plaid es solo de Fintech y Josefa no puede tomar cupo', async ({ page }) => {
     await abrir(page, AGENDA)
     await page.getByRole('button', { name: /^Miércoles 13 de enero/ }).click()
@@ -243,13 +253,13 @@ test.describe('Intereses: eventos primero para un tema', () => {
   })
 })
 
-test.describe('Intereses: perfiles', () => {
+test.describe('Grupos: perfiles', () => {
   test('el perfil de Diego muestra sus temas; de ahí se va al tema y se vuelve con su nombre', async ({ page }) => {
     test.skip(!esCelular(page), 'La vuelta con el nombre del tema es del celular')
     await abrir(page, '/grupo?maqueta=lista&hoy=2027-01-12')
     await page.getByRole('list', { name: es.grupo.estadias }).getByRole('button', { name: /Diego Larraín/ }).click()
     const perfil = page.getByRole('main')
-    await expect(perfil.getByText(es.persona.intereses, { exact: true })).toBeVisible()
+    await expect(perfil.getByText(es.persona.grupos, { exact: true })).toBeVisible()
     await expect(perfil.getByRole('button', { name: 'Fintech', exact: true })).toBeVisible()
     await expect(perfil.getByRole('button', { name: 'Hardware', exact: true })).toBeVisible()
     await expect(perfil.getByRole('button', { name: 'IA', exact: true })).toHaveCount(0)

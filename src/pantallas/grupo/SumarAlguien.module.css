@@ -1,0 +1,43 @@
+/* El menú del computador se ubica contra esta caja */
+.caja {
+  position: relative;
+}
+
+/* La última fila de «Quiénes están» */
+.fila {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 6px 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fila:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+
+.mas {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border: 1.5px dashed var(--sec);
+  border-radius: 50%;
+  color: var(--tinta);
+}
+
+.texto {
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 22px;
+}

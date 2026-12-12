@@ -402,7 +402,7 @@ function Boleto({ evento, computador, atras, conNota, onCerrar, onEditar }: Prop
             <Icono nombre="grupo" medida={20} />
           </span>
           <span className={estilos.lugarTexto}>
-            <span className={estilos.lugarNombre}>{textos.intereses.comun.primeroPara(nombreDelTema)}</span>
+            <span className={estilos.lugarNombre}>{textos.grupos.comun.primeroPara(nombreDelTema)}</span>
           </span>
           {puedeAbrir && (
             <button type="button" className={estilos.abrir} aria-disabled={ocupado || sinRed} onClick={() => !ocupado && abrir()}>

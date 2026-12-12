@@ -12,6 +12,8 @@ const aviso = (page: Page, texto: string) => page.getByRole('status').filter({ h
 const casilla = (page: Page, titulo: string) => page.getByRole('checkbox', { name: titulo, exact: true })
 // La fila de una tarea (el <li> que la contiene)
 const fila = (page: Page, titulo: string) => page.getByRole('listitem').filter({ has: page.getByText(titulo, { exact: true }) })
+// El «Me la tomo» de una tarea (hay más de una sin asignar)
+const meLaTomo = (page: Page, titulo: string) => fila(page, titulo).getByRole('button', { name: t.lista.meLaTomo, exact: true })
 // El botón de "Nueva" (en el celular dice "Nueva", pero se llama "Nueva tarea" en los dos)
 const nueva = (page: Page) => page.getByRole('button', { name: t.lista.nuevaTarea, exact: true }).first()
 
@@ -28,11 +30,11 @@ test.describe('Tareas', () => {
 
   test('"Me la tomo" la hace tuya y se deshace', async ({ page }) => {
     await abrir(page, TAREAS)
-    await page.getByRole('button', { name: t.lista.meLaTomo, exact: true }).click()
+    await meLaTomo(page, 'Regalos para Plug and Play').click()
     await expect(aviso(page, t.lista.tomaste('Regalos para Plug and Play'))).toBeVisible()
     await expect(casilla(page, 'Regalos para Plug and Play')).toBeVisible()
     await aviso(page, t.lista.tomaste('Regalos para Plug and Play')).getByRole('button', { name: es.deshacer }).click()
-    await expect(page.getByRole('button', { name: t.lista.meLaTomo, exact: true })).toBeVisible()
+    await expect(meLaTomo(page, 'Regalos para Plug and Play')).toBeVisible()
   })
 
   test('"Mías" deja solo las tuyas', async ({ page }) => {
@@ -107,9 +109,11 @@ test.describe('Tareas', () => {
 
   test('deslizar una sin asignar pide tomarla primero', async ({ page }) => {
     await abrir(page, TAREAS)
+    // La fila queda más abajo que la pantalla del celular: el gesto necesita verla
+    await fila(page, 'Regalos para Plug and Play').scrollIntoViewIfNeeded()
     await deslizar(page, fila(page, 'Regalos para Plug and Play'), 260)
     await expect(aviso(page, t.lista.primeroTomala)).toBeVisible()
-    await expect(page.getByRole('button', { name: t.lista.meLaTomo, exact: true })).toBeVisible()
+    await expect(meLaTomo(page, 'Regalos para Plug and Play')).toBeVisible()
   })
 
   test('arrastrar hacia abajo sobre la lista no marca nada', async ({ page }) => {
@@ -124,7 +128,7 @@ test.describe('Tareas', () => {
     await abrir(page, '/hoy?maqueta=lista&hoy=2026-11-10')
     await expect(page.getByRole('button', { name: /Mandar la carta a la Escuela/ })).toBeVisible()
     await expect(page.getByText(t.comun.vencio('domingo 8'))).toBeVisible()
-    await page.getByRole('button', { name: /1 tarea más/ }).click()
+    await page.getByRole('button', { name: /\d+ tareas? más/ }).click()
     await expect(page).toHaveURL(/\/tareas/)
     await expect(page.getByRole('button', { name: t.lista.mias, exact: true })).toHaveAttribute('aria-pressed', 'true')
   })

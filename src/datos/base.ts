@@ -104,6 +104,7 @@ export type Database = {
           reclamado_hasta: string | null
           sale_en: string
           tarea: string | null
+          tema: string | null
           tipo: string
           ultimo_error: string | null
         }
@@ -121,6 +122,7 @@ export type Database = {
           reclamado_hasta?: string | null
           sale_en?: string
           tarea?: string | null
+          tema?: string | null
           tipo: string
           ultimo_error?: string | null
         }
@@ -138,6 +140,7 @@ export type Database = {
           reclamado_hasta?: string | null
           sale_en?: string
           tarea?: string | null
+          tema?: string | null
           tipo?: string
           ultimo_error?: string | null
         }
@@ -175,6 +178,13 @@ export type Database = {
             columns: ["tarea"]
             isOneToOne: false
             referencedRelation: "tareas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "avisos_tema_fkey"
+            columns: ["tema"]
+            isOneToOne: false
+            referencedRelation: "temas"
             referencedColumns: ["id"]
           },
         ]
@@ -450,22 +460,32 @@ export type Database = {
         Row: {
           desde: string
           persona: string
+          sumado_por: string | null
           tema: string
         }
         Insert: {
           desde?: string
           persona: string
+          sumado_por?: string | null
           tema: string
         }
         Update: {
           desde?: string
           persona?: string
+          sumado_por?: string | null
           tema?: string
         }
         Relationships: [
           {
             foreignKeyName: "interesados_persona_fkey"
             columns: ["persona"]
+            isOneToOne: false
+            referencedRelation: "personas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "interesados_sumado_por_fkey"
+            columns: ["sumado_por"]
             isOneToOne: false
             referencedRelation: "personas"
             referencedColumns: ["id"]
@@ -872,6 +892,7 @@ export type Database = {
           notas: string | null
           para: string | null
           personal: boolean
+          tema: string | null
           titulo: string
         }
         Insert: {
@@ -883,6 +904,7 @@ export type Database = {
           notas?: string | null
           para?: string | null
           personal?: boolean
+          tema?: string | null
           titulo: string
         }
         Update: {
@@ -894,6 +916,7 @@ export type Database = {
           notas?: string | null
           para?: string | null
           personal?: boolean
+          tema?: string | null
           titulo?: string
         }
         Relationships: [
@@ -902,6 +925,13 @@ export type Database = {
             columns: ["creada_por"]
             isOneToOne: false
             referencedRelation: "personas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tareas_tema_fkey"
+            columns: ["tema"]
+            isOneToOne: false
+            referencedRelation: "temas"
             referencedColumns: ["id"]
           },
         ]
@@ -1043,11 +1073,13 @@ export type Database = {
       cambiar_tarea: {
         Args: {
           cada_uno: boolean
+          cambia_tema?: boolean
           notas?: string
           para?: string
           personal: boolean
           personas: string[]
           tarea: string
+          tema?: string
           titulo: string
         }
         Returns: {
@@ -1059,6 +1091,7 @@ export type Database = {
           notas: string | null
           para: string | null
           personal: boolean
+          tema: string | null
           titulo: string
         }
         SetofOptions: {
@@ -1097,6 +1130,7 @@ export type Database = {
           para?: string
           personal: boolean
           personas: string[]
+          tema?: string
           titulo: string
         }
         Returns: {
@@ -1108,6 +1142,7 @@ export type Database = {
           notas: string | null
           para: string | null
           personal: boolean
+          tema: string | null
           titulo: string
         }
         SetofOptions: {
@@ -1135,6 +1170,10 @@ export type Database = {
         }
       }
       deshacer_pago: { Args: { pago: string }; Returns: undefined }
+      deshacer_sumar: {
+        Args: { personas: string[]; tema: string }
+        Returns: undefined
+      }
       despertar_avisos: { Args: never; Returns: undefined }
       devolver: { Args: { persona: string }; Returns: undefined }
       devolver_gasto: { Args: { gasto: string }; Returns: undefined }
@@ -1148,6 +1187,7 @@ export type Database = {
           pago?: string
           persona: string
           tarea?: string
+          tema?: string
           tipo: string
         }
         Returns: boolean
@@ -1302,6 +1342,10 @@ export type Database = {
       sumar_a_evento: {
         Args: { avisar?: boolean; evento: string; persona: string }
         Returns: undefined
+      }
+      sumar_a_tema: {
+        Args: { personas: string[]; tema: string }
+        Returns: string[]
       }
       tomar_tarea: { Args: { tarea: string }; Returns: undefined }
       veo_gasto: { Args: { gasto: string }; Returns: boolean }

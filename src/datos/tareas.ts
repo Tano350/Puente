@@ -3,7 +3,7 @@ import { useMemo } from 'react'
 import { consultas, type Persona } from './consultas.ts'
 import { conMarca, esErrorDeRed, type Marca } from './enEspera.ts'
 import type { Asignado, Tarea } from './estadoTareas.ts'
-import { asignadosDeMaqueta, cambiarAsignadosDeMaqueta, cambiarTareasDeMaqueta, modoMaqueta, personaDeMaqueta, tareasDeMaqueta } from './maqueta.ts'
+import { asignadosDeMaqueta, cambiarAsignadosDeMaqueta, cambiarTareasDeMaqueta, modoMaqueta, personaDeMaqueta, tareasDeMaqueta, temasDeMaqueta } from './maqueta.ts'
 import { asegurarSesion, conPendientes, escribir, miId, registrarEscritura, useSinSubir } from './sinSenal.ts'
 import { supabase } from './supabase.ts'
 
@@ -44,7 +44,8 @@ export function puedeCambiarTarea(tarea: Tarea, yo: Persona): boolean {
 }
 
 // Por qué la base dijo que no (viene en "hint"); "otro" si fue otra cosa (por ejemplo, la red)
-export type MotivoTarea = 'titulo' | 'persona' | 'no_esta' | 'no_asignado' | 'tomada' | 'no_tomada' | 'otro'
+// grupo: el grupo que se eligió ya no está
+export type MotivoTarea = 'titulo' | 'persona' | 'grupo' | 'no_esta' | 'no_asignado' | 'tomada' | 'no_tomada' | 'otro'
 
 export class ErrorDeTarea extends Error {
   motivo: MotivoTarea
@@ -54,7 +55,7 @@ export class ErrorDeTarea extends Error {
   }
 }
 
-const MOTIVOS: readonly MotivoTarea[] = ['titulo', 'persona', 'no_esta', 'no_asignado', 'tomada', 'no_tomada']
+const MOTIVOS: readonly MotivoTarea[] = ['titulo', 'persona', 'grupo', 'no_esta', 'no_asignado', 'tomada', 'no_tomada']
 
 function motivoDe(error: { hint?: string | null; message?: string }): ErrorDeTarea {
   const hint = (error.hint ?? '') as MotivoTarea
@@ -74,6 +75,8 @@ export type DatosTarea = {
   personal: boolean
   // Ids de las personas; vacío = sin asignar. Si es personal, la base la deja solo tuya.
   personas: string[]
+  // El grupo (un tema): un id, null si no tiene. Una personal no lleva grupo. Al cambiar, undefined lo deja como estaba.
+  tema?: string | null
 }
 
 // Crear lleva un id armado aquí: si se reintenta y la base ya la tiene, la devuelve sin duplicarla
@@ -83,8 +86,10 @@ export async function crearTarea(datos: DatosTarea): Promise<Tarea> {
   if (import.meta.env.DEV && modoMaqueta) {
     const yo = personaDeMaqueta().id
     if (!datos.titulo.trim()) throw new ErrorDeTarea('titulo')
+    // Como en la base: el grupo tiene que existir y no estar borrado
+    if (datos.tema && !datos.personal && !temasDeMaqueta().some((t) => t.id === datos.tema && t.borrado_en === null)) throw new ErrorDeTarea('grupo')
     const gente = datos.personal ? [yo] : [...new Set(datos.personas)]
-    creada = { id, titulo: datos.titulo.trim(), notas: datos.notas?.trim() || null, para: datos.para, cada_uno: datos.cadaUno && !datos.personal && gente.length >= 2, personal: datos.personal, creada_por: yo, creada_en: ahora(), borrada_en: null }
+    creada = { id, titulo: datos.titulo.trim(), notas: datos.notas?.trim() || null, para: datos.para, cada_uno: datos.cadaUno && !datos.personal && gente.length >= 2, personal: datos.personal, creada_por: yo, creada_en: ahora(), borrada_en: null, tema: datos.personal ? null : (datos.tema ?? null) }
     cambiarTareasDeMaqueta((lista) => [...lista, creada])
     cambiarAsignadosDeMaqueta((lista) => [...lista, ...gente.map((persona) => ({ tarea: id, persona, tomada: false, hecha_en: null, asignado_en: ahora() }))])
   } else {
@@ -96,6 +101,7 @@ export async function crearTarea(datos: DatosTarea): Promise<Tarea> {
       personas: datos.personas,
       ...(datos.notas?.trim() ? { notas: datos.notas } : {}),
       ...(datos.para ? { para: datos.para } : {}),
+      ...(datos.tema && !datos.personal ? { tema: datos.tema } : {}),
     })
     if (error) throw motivoDe(error)
     creada = data
@@ -112,7 +118,10 @@ export async function cambiarTarea(id: string, datos: DatosTarea): Promise<Tarea
     if (!antes) throw new ErrorDeTarea('no_esta')
     if (!datos.titulo.trim()) throw new ErrorDeTarea('titulo')
     const gente = datos.personal ? [antes.creada_por] : [...new Set(datos.personas)]
-    cambiada = { ...antes, titulo: datos.titulo.trim(), notas: datos.notas?.trim() || null, para: datos.para, cada_uno: datos.cadaUno && !datos.personal && gente.length >= 2, personal: datos.personal }
+    const tema = datos.personal ? null : datos.tema === undefined ? antes.tema : datos.tema
+    // Un grupo nuevo tiene que seguir vigente; el que ya tenía se conserva aunque se haya borrado
+    if (tema && tema !== antes.tema && !temasDeMaqueta().some((t) => t.id === tema && t.borrado_en === null)) throw new ErrorDeTarea('grupo')
+    cambiada = { ...antes, titulo: datos.titulo.trim(), notas: datos.notas?.trim() || null, para: datos.para, cada_uno: datos.cadaUno && !datos.personal && gente.length >= 2, personal: datos.personal, tema }
     cambiarTareasDeMaqueta((lista) => lista.map((t) => (t.id === id ? cambiada : t)))
     cambiarAsignadosDeMaqueta((lista) => {
       const quedan = lista.filter((a) => a.tarea !== id || gente.includes(a.persona))
@@ -128,6 +137,8 @@ export async function cambiarTarea(id: string, datos: DatosTarea): Promise<Tarea
       personas: datos.personas,
       ...(datos.notas?.trim() ? { notas: datos.notas } : {}),
       ...(datos.para ? { para: datos.para } : {}),
+      // El grupo cambia solo si se manda (sin cambia_tema, la base lo deja como estaba)
+      ...(datos.tema === undefined ? {} : { cambia_tema: true, ...(datos.tema ? { tema: datos.tema } : {}) }),
     })
     if (error) throw motivoDe(error)
     cambiada = data

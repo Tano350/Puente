@@ -98,7 +98,7 @@ export function TambienHoy({
               {tema && (
                 <span className={`${estilos.detalle} ${estilos.tema}`}>
                   <Icono nombre="grupo" medida={15} trazo={2} />
-                  {textos.intereses.comun.primeroPara(tema.nombre)}
+                  {textos.grupos.comun.primeroPara(tema.nombre)}
                 </span>
               )}
             </button>

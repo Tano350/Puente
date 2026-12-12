@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { NIVEL } from './fisica.ts'
 import { Valor } from './resortes.ts'
 
-// Dónde quedó cada marca con clave: un selector que cambia de pantalla (Estadías / Intereses) se arma de nuevo en la
+// Dónde quedó cada marca con clave: un selector que cambia de pantalla (Estadías / Grupos) se arma de nuevo en la
 // otra, y así su marca parte desde donde estaba y se desliza
 const recuerdos = new Map<string, { pos: number; largo: number }>()
 

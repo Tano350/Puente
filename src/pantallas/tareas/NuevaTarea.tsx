@@ -5,10 +5,12 @@ import { PantallaConPie } from '../../componentes/Paneles.tsx'
 import { useConectado } from '../../datos/conexion.ts'
 import { usePersonas } from '../../datos/consultas.ts'
 import { estadoDe } from '../../datos/estadoTareas.ts'
+import { grupoVigente, interesadosDe, useInteresados, useTemas } from '../../datos/intereses.ts'
 import { useSesion } from '../../datos/sesion.tsx'
 import { borrarTarea, cambiarTarea, crearTarea, ErrorDeTarea, useAsignados, type DatosTarea, type Tarea } from '../../datos/tareas.ts'
 import { useTextos } from '../../textos.ts'
 import { activosDe, nombresDe, partesDeFecha } from './comun.ts'
+import { ElegirGrupo } from './ElegirGrupo.tsx'
 import { ElegirPersonas } from './ElegirPersonas.tsx'
 import estilos from './NuevaTarea.module.css'
 
@@ -19,6 +21,8 @@ export type PropsNueva = {
   computador: boolean
   // Si viene, edita esa tarea; si no, crea una nueva
   tarea?: Tarea
+  // Al crear: el grupo con que parte (el de la ficha elegida en la lista)
+  grupoInicial?: string
   onCerrar: () => void
   // Después de crear o guardar: el contenedor abre la tarea (o vuelve a ella) y muestra el aviso con "Deshacer"
   onListo: (tarea: Tarea, aviso: AvisoDeTarea) => void
@@ -34,19 +38,29 @@ export function NuevaTarea(props: PropsNueva) {
   return <Formulario key={props.tarea?.id ?? 'nueva'} {...props} yo={sesion.persona.id} />
 }
 
-function Formulario({ computador, tarea, onCerrar, onListo, yo }: PropsNueva & { yo: string }) {
+function Formulario({ computador, tarea, grupoInicial, onCerrar, onListo, yo }: PropsNueva & { yo: string }) {
   const textos = useTextos()
   const t = textos.tareas.nueva
   const { data: personas } = usePersonas()
   const { data: asignados } = useAsignados()
+  const { data: temas } = useTemas()
+  const { data: interesados } = useInteresados()
   const sinRed = !useConectado()
   const total = activosDe(personas).size
+  // Quienes están en un grupo y siguen en Puente
+  const delGrupo = (grupo: string) => {
+    const activos = activosDe(personas)
+    return interesadosDe(grupo, interesados ?? []).filter((p) => activos.has(p))
+  }
 
   // Con qué datos parte: los de la tarea y quiénes la tienen, o los de una nueva
   const [antes] = useState<DatosTarea>(() => {
-    if (!tarea) return { titulo: '', notas: null, para: null, cadaUno: false, personal: false, personas: [yo] }
+    if (!tarea) {
+      const gente = grupoInicial ? delGrupo(grupoInicial) : []
+      return { titulo: '', notas: null, para: null, cadaUno: false, personal: false, personas: gente.length > 0 ? gente : [yo], tema: grupoInicial ?? null }
+    }
     const estado = estadoDe(tarea, asignados ?? [], yo, activosDe(personas))
-    return { titulo: tarea.titulo, notas: tarea.notas, para: tarea.para, cadaUno: tarea.cada_uno, personal: tarea.personal, personas: estado.modo === 'sin' ? [] : estado.personas }
+    return { titulo: tarea.titulo, notas: tarea.notas, para: tarea.para, cadaUno: tarea.cada_uno, personal: tarea.personal, personas: estado.modo === 'sin' ? [] : estado.personas, tema: tarea.tema }
   })
   const [titulo, setTitulo] = useState(antes.titulo)
   const [para, setPara] = useState(antes.para)
@@ -54,7 +68,9 @@ function Formulario({ computador, tarea, onCerrar, onListo, yo }: PropsNueva & {
   const [cadaUno, setCadaUno] = useState(antes.cadaUno)
   const [notas, setNotas] = useState(antes.notas ?? '')
   const [personal, setPersonal] = useState(antes.personal)
+  const [tema, setTema] = useState<string | null>(antes.tema ?? null)
   const [eligiendo, setEligiendo] = useState(false)
+  const [eligiendoGrupo, setEligiendoGrupo] = useState(false)
   const [errorTitulo, setErrorTitulo] = useState<string | null>(null)
   const [fallo, setFallo] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
@@ -75,7 +91,10 @@ function Formulario({ computador, tarea, onCerrar, onListo, yo }: PropsNueva & {
       tituloRef.current?.focus()
       return
     }
-    const datos: DatosTarea = { titulo: limpio, notas: notas.trim() || null, para, cadaUno: variasPersonas && cadaUno, personal, personas: personal ? [yo] : elegidas }
+    // Una personal no lleva grupo. Al editar, si el grupo no cambió no se manda.
+    const temaAntes = antes.tema ?? null
+    const temaAhora = personal ? null : tema
+    const datos: DatosTarea = { titulo: limpio, notas: notas.trim() || null, para, cadaUno: variasPersonas && cadaUno, personal, personas: personal ? [yo] : elegidas, tema: tarea && temaAhora === temaAntes ? undefined : temaAhora }
     enviando.current = true
     setGuardando(true)
     setFallo(null)
@@ -87,7 +106,7 @@ function Formulario({ computador, tarea, onCerrar, onListo, yo }: PropsNueva & {
       if (motivo === 'titulo') {
         setErrorTitulo(t.faltaTitulo)
         tituloRef.current?.focus()
-      } else if (motivo === 'persona' || motivo === 'no_esta' || motivo === 'no_asignado' || motivo === 'no_tomada') setFallo(textos.tareas.comun.motivos[motivo])
+      } else if (motivo === 'persona' || motivo === 'grupo' || motivo === 'no_esta' || motivo === 'no_asignado' || motivo === 'no_tomada') setFallo(textos.tareas.comun.motivos[motivo])
       else setFallo(textos.noSeGuardo)
       return
     } finally {
@@ -98,7 +117,7 @@ function Formulario({ computador, tarea, onCerrar, onListo, yo }: PropsNueva & {
     onListo(
       lista,
       tarea
-        ? { texto: t.guardaste, deshacer: async () => void (await cambiarTarea(id, antes)) }
+        ? { texto: t.guardaste, deshacer: async () => void (await cambiarTarea(id, { ...antes, tema: temaAhora === temaAntes ? undefined : temaAntes })) }
         : { texto: t.creaste(lista.titulo), deshacer: () => borrarTarea(id) },
     )
   }
@@ -111,12 +130,47 @@ function Formulario({ computador, tarea, onCerrar, onListo, yo }: PropsNueva & {
     }
   }
 
+  // Elegir un grupo pone en «Para quién» a quienes están en él (se puede cambiar después)
+  const elegirGrupo = (grupo: string | null) => {
+    setTema(grupo)
+    setEligiendoGrupo(false)
+    if (grupo === null) return
+    const gente = delGrupo(grupo)
+    if (gente.length > 0) setElegidas(gente)
+  }
+  const grupo = grupoVigente(tema, temas ?? [])
   const nombreFila = !personal && elegidas.length > 0 ? (elegidas.length === total && total > 2 ? t.todosLos(total) : textos.y(nombresDe(elegidas, personas, yo, textos))) : textos.tareas.comun.sinAsignar
   const partes = para ? partesDeFecha(para) : null
   const heading = tarea ? t.editar : t.titulo
 
   const cuerpo = (
     <div className={estilos.cuerpo}>
+      {!personal && (
+        <>
+          <div id="tarea-grupo-et" className={estilos.seccion}>
+            {t.grupo} <span className={estilos.opcional}>{textos.opcional}</span>
+          </div>
+          <div className={estilos.paraQuien}>
+            <button
+              type="button"
+              className={estilos.fila}
+              aria-haspopup="dialog"
+              aria-expanded={eligiendoGrupo}
+              aria-labelledby="tarea-grupo-et tarea-grupo-valor"
+              onClick={() => setEligiendoGrupo((v) => !v)}
+            >
+              <span id="tarea-grupo-valor" className={estilos.filaValor} data-vacio={!grupo}>
+                {grupo ? grupo.nombre : textos.elegir}
+              </span>
+              <span className={estilos.cambiar}>
+                {grupo && t.cambiar}
+                <Icono nombre="derecha" medida={18} trazo={2} />
+              </span>
+            </button>
+            <ElegirGrupo computador={computador} abierta={eligiendoGrupo} yo={yo} elegido={grupo?.id ?? null} onElegir={elegirGrupo} onCerrar={() => setEligiendoGrupo(false)} />
+          </div>
+        </>
+      )}
       <div id="tarea-para-et" className={estilos.seccion}>
         {t.paraQuien}
       </div>
@@ -167,7 +221,7 @@ function Formulario({ computador, tarea, onCerrar, onListo, yo }: PropsNueva & {
       </label>
       <textarea id="tarea-notas" className={estilos.notas} rows={2} value={notas} placeholder={t.notasEjemplo} onChange={(e) => setNotas(e.target.value)} />
 
-      {puedeSerPersonal && (
+      {puedeSerPersonal && !grupo && (
         <div className={estilos.personal}>
           <span className={estilos.personalTexto}>
             {t.personal}

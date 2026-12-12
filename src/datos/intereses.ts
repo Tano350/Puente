@@ -5,10 +5,11 @@ import { soloParaTema, type Evento } from './eventos.ts'
 import { cambiarInteresadosDeMaqueta, cambiarTemasDeMaqueta, datosDeMaqueta, interesadosDeMaqueta, modoMaqueta, personaDeMaqueta, temasDeMaqueta } from './maqueta.ts'
 import { supabase } from './supabase.ts'
 
-// Intereses: temas de interés (Fintech, IA…) a los que cada uno se suma («Me interesa») o de los que sale («Ya no me
-// interesa»), y eventos que van primero a los de un tema. Todos ven todo. Todo cambio pasa por funciones de la base
-// (20261124000000_intereses.sql), que revisan los permisos. Sin señal se ven; crear, cambiar, borrar, sumarse y salir
-// necesitan conexión (no quedan en espera).
+// Grupos (en la base, «temas»; antes se llamaban Intereses): Casa Palo Alto, Fintech, IA… A cada uno se suma quien
+// quiera («Me sumo»), los del grupo suman a otros («Sumar a alguien») y cada uno sale solo («Salir del grupo»). Las
+// tareas pueden llevar un grupo, y los eventos pueden ir primero a los de un grupo. Todos ven todo. Todo cambio pasa
+// por funciones de la base (20261124000000_intereses.sql y 20261213000000_grupos.sql), que revisan los permisos. Sin
+// señal se ven; crear, cambiar, borrar, sumarse, sumar a otros y salir necesitan conexión (no quedan en espera).
 
 export type Tema = Tables<'temas'>
 export type Interesado = Tables<'interesados'>
@@ -84,10 +85,22 @@ export function eventosDelTema(tema: string, eventos: Evento[]): Evento[] {
   return eventos.filter((e) => e.tema === tema && !e.cancelado_en).sort((a, b) => a.inicio.localeCompare(b.inicio))
 }
 
+// Los grupos para elegir o filtrar: primero en los que estás, después los demás; cada parte por nombre (como llegan)
+export function gruposParaElegir(temas: Tema[], interesados: Interesado[], yo: string): Tema[] {
+  const mios = temas.filter((t) => leInteresa(t.id, yo, interesados))
+  return [...mios, ...temas.filter((t) => !mios.includes(t))]
+}
+
+// El grupo de una tarea, si sigue vigente: si se borró, la tarea se muestra sin grupo (useTemas no trae los borrados)
+export function grupoVigente(tema: string | null, temas: Tema[]): Tema | null {
+  return tema === null ? null : (temas.find((t) => t.id === tema) ?? null)
+}
+
 // ---------- Para escribir ----------
 
-// Por qué la base dijo que no (viene en "hint"); "otro" si fue otra cosa (por ejemplo, la red)
-export type MotivoTema = 'nombre' | 'repetido' | 'no_esta' | 'otro'
+// Por qué la base dijo que no (viene en "hint"); "otro" si fue otra cosa (por ejemplo, la red).
+// no_estas: sumar a otros sin estar en el grupo (ni administrar); persona: una ya no está en Puente.
+export type MotivoTema = 'nombre' | 'repetido' | 'no_esta' | 'no_estas' | 'persona' | 'otro'
 
 export class ErrorDeTema extends Error {
   motivo: MotivoTema
@@ -97,7 +110,7 @@ export class ErrorDeTema extends Error {
   }
 }
 
-const MOTIVOS: readonly MotivoTema[] = ['nombre', 'repetido', 'no_esta']
+const MOTIVOS: readonly MotivoTema[] = ['nombre', 'repetido', 'no_esta', 'no_estas', 'persona']
 
 function motivoDe(error: { hint?: string | null; message?: string }): ErrorDeTema {
   const hint = (error.hint ?? '') as MotivoTema
@@ -123,7 +136,7 @@ export async function crearTema(nombre: string, deQueTrata: string | null): Prom
     revisarNombreDeMaqueta(nombre, null)
     creado = { id, nombre: nombre.trim(), de_que_trata: deQueTrata?.trim() || null, creado_por: yo, creado_en: ahora(), borrado_en: null }
     cambiarTemasDeMaqueta((lista) => [...lista, creado])
-    cambiarInteresadosDeMaqueta((lista) => [...lista, { tema: id, persona: yo, desde: ahora() }])
+    cambiarInteresadosDeMaqueta((lista) => [...lista, { tema: id, persona: yo, desde: ahora(), sumado_por: null }])
   } else {
     const { data, error } = await supabase.rpc('crear_tema', { id, nombre, ...(deQueTrata?.trim() ? { de_que_trata: deQueTrata } : {}) })
     if (error) throw motivoDe(error)
@@ -192,7 +205,7 @@ export async function meInteresa(tema: string): Promise<void> {
   if (import.meta.env.DEV && modoMaqueta) {
     const yo = personaDeMaqueta().id
     if (!temasDeMaqueta().some((t) => t.id === tema && t.borrado_en === null)) throw new ErrorDeTema('no_esta')
-    cambiarInteresadosDeMaqueta((lista) => (lista.some((i) => i.tema === tema && i.persona === yo) ? lista : [...lista, { tema, persona: yo, desde: ahora() }]))
+    cambiarInteresadosDeMaqueta((lista) => (lista.some((i) => i.tema === tema && i.persona === yo) ? lista : [...lista, { tema, persona: yo, desde: ahora(), sumado_por: null }]))
   } else {
     const { error } = await supabase.rpc('me_interesa', { tema })
     if (error) throw motivoDe(error)
@@ -200,7 +213,41 @@ export async function meInteresa(tema: string): Promise<void> {
   await recargar()
 }
 
-// «Ya no me interesa». Los eventos a los que ya vas no cambian.
+// «Sumar a alguien»: quien está en el grupo (o quien administra) suma a otras personas. Devuelve a quiénes sumó de
+// verdad (sin los que ya estaban), para que «Deshacer» saque solo a esos. A cada uno le llega el aviso «X te sumó a…».
+export async function sumarATema(tema: string, personas: string[]): Promise<string[]> {
+  let sumados: string[]
+  if (import.meta.env.DEV && modoMaqueta) {
+    const yo = personaDeMaqueta()
+    if (!temasDeMaqueta().some((t) => t.id === tema && t.borrado_en === null)) throw new ErrorDeTema('no_esta')
+    if (!leInteresa(tema, yo.id, interesadosDeMaqueta()) && !yo.administra) throw new ErrorDeTema('no_estas')
+    const ya = new Set(interesadosDeMaqueta().filter((i) => i.tema === tema).map((i) => i.persona))
+    sumados = [...new Set(personas)].filter((p) => !ya.has(p))
+    const cuando = ahora()
+    cambiarInteresadosDeMaqueta((lista) => [...lista, ...sumados.map((persona) => ({ tema, persona, desde: cuando, sumado_por: yo.id }))])
+  } else {
+    const { data, error } = await supabase.rpc('sumar_a_tema', { tema, personas })
+    if (error) throw motivoDe(error)
+    sumados = data
+  }
+  await recargar()
+  return sumados
+}
+
+// «Deshacer» de sumar: saca solo a quienes sumaste tú en ese grupo, dentro del primer minuto
+export async function deshacerSumar(tema: string, personas: string[]): Promise<void> {
+  if (import.meta.env.DEV && modoMaqueta) {
+    const yo = personaDeMaqueta().id
+    const haceUnMinuto = new Date(Date.now() - 60_000).toISOString()
+    cambiarInteresadosDeMaqueta((lista) => lista.filter((i) => !(i.tema === tema && personas.includes(i.persona) && i.sumado_por === yo && i.desde > haceUnMinuto)))
+  } else {
+    const { error } = await supabase.rpc('deshacer_sumar', { tema, personas })
+    if (error) throw motivoDe(error)
+  }
+  await recargar()
+}
+
+// «Salir del grupo» (en la base, ya_no_me_interesa). Los eventos a los que ya vas y tus tareas no cambian.
 export async function yaNoMeInteresa(tema: string): Promise<void> {
   if (import.meta.env.DEV && modoMaqueta) {
     const yo = personaDeMaqueta().id

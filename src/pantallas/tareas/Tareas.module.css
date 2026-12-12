@@ -72,8 +72,22 @@
   cursor: default;
 }
 
+/* Las fichas (Todas, Mías y los grupos) se deslizan de lado si no caben, sin barra */
+.fichas {
+  margin: -2px;
+  padding: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.fichasPc {
+  margin-top: 16px;
+  padding: 0 32px;
+}
+
 .segmento {
-  display: inline-flex;
+  display: flex;
+  width: max-content;
   padding: 3px;
   border: 1px solid var(--sec);
   border-radius: 8px;
@@ -89,6 +103,7 @@
   color: var(--sec);
   font-size: 15px;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
 }
 

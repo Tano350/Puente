@@ -44,7 +44,7 @@ function Asientos({ tomados, total }: { tomados: number; total: number }) {
 export function AgendaDia({ dia, piezas, computador, chile, hoy, ahora, soloVoy, nombres, temas, elegido, pendiente, onAbrir, onIr, onNuevo }: Props) {
   const textos = useTextos()
   const tv = textos.agenda.vista
-  const tc = textos.intereses.comun
+  const tc = textos.grupos.comun
   // Sin señal, "Tomar cupo" y "Voy" quedan apagados (la ficha de arriba dice por qué)
   const sinRed = !useConectado()
   const [rato, setRato] = useState<Ocupado | null>(null)

@@ -79,12 +79,12 @@ async function reclamar(sql: Sql): Promise<Fila[]> {
           limit ${TANDA}
           for update skip locked
        )
-      returning v.id, v.tipo, v.persona, v.datos, v.creado_en, v.evento, v.contacto, v.pago, v.tarea
+      returning v.id, v.tipo, v.persona, v.datos, v.creado_en, v.evento, v.contacto, v.pago, v.tarea, v.tema
     )
     select r.id, r.tipo, r.persona, r.datos, r.creado_en,
            p.idioma, p.sacada_en is not null as sacada,
-           -- 'sumado' se apaga con el interruptor de 'cambios'; 'tarea' y 'vence', con el de 'tareas'
-           (p.avisos -> case when r.tipo = 'sumado' then 'cambios' when r.tipo in ('tarea', 'vence') then 'tareas' else r.tipo end)
+           -- 'sumado' y 'grupo' se apagan con el interruptor de 'cambios'; 'tarea' y 'vence', con el de 'tareas'
+           (p.avisos -> case when r.tipo in ('sumado', 'grupo') then 'cambios' when r.tipo in ('tarea', 'vence') then 'tareas' else r.tipo end)
              is distinct from 'false'::jsonb as quiere,
            e.id as evento_id, e.titulo, e.lugar, e.direccion, e.inicio, e.fin, e.modo, e.cupos, e.cancelado_en,
            -- Si va primero a los de un tema: el tema, cuándo se abrió a todos y si quien recibe está en él o lo organiza
@@ -93,7 +93,7 @@ async function reclamar(sql: Sql): Promise<Fila[]> {
              or exists (select 1 from public.interesados i where i.tema = e.tema and i.persona = r.persona)) is true as en_tema,
            (select a.estado from public.asistentes a where a.evento = e.id and a.persona = r.persona) as estado,
            (select count(*)::int from public.asistentes a where a.evento = e.id and a.estado = 'va') as van,
-           (select q.nombre from public.personas q where r.tipo = 'sumado' and q.id = (r.datos ->> 'quien')::uuid) as suma,
+           (select q.nombre from public.personas q where r.tipo in ('sumado', 'grupo') and q.id = (r.datos ->> 'quien')::uuid) as suma,
            c.id as contacto_id, c.nombre as contacto_nombre, c.organizacion, c.responsable, asigna.nombre as asigna,
            g.id as pago_id, g.monto, g.borrado_en, de.nombre as paga, recibe.nombre as recibe,
            -- Si el aviso es para quien transfirió: lo marcó quien recibe ("Me pagó")
@@ -106,7 +106,12 @@ async function reclamar(sql: Sql): Promise<Fila[]> {
                 then exists (select 1 from public.asignados x where x.tarea = t.id and x.persona = r.persona and x.hecha_en is not null)
                 else exists (select 1 from public.asignados x where x.tarea = t.id and x.hecha_en is not null)
            end as hecha,
-           (select q.nombre from public.personas q where r.tipo = 'tarea' and q.id = (r.datos ->> 'quien')::uuid) as encarga
+           (select q.nombre from public.personas q where r.tipo = 'tarea' and q.id = (r.datos ->> 'quien')::uuid) as encarga,
+           -- El grupo al que te sumaron, si sigues en él y quiénes más están (los que siguen en Puente, por orden de llegada)
+           gr.id as grupo_id, gr.nombre as grupo_nombre, gr.de_que_trata, gr.borrado_en as grupo_borrado,
+           exists (select 1 from public.interesados i where i.tema = gr.id and i.persona = r.persona) as en_grupo,
+           (select array_agg(q.nombre order by i.desde, q.nombre) from public.interesados i join public.personas q on q.id = i.persona
+             where i.tema = gr.id and i.persona <> r.persona and q.sacada_en is null) as grupo_gente
       from reclamados r
       join public.personas p on p.id = r.persona
       left join public.eventos e on e.id = r.evento
@@ -116,7 +121,8 @@ async function reclamar(sql: Sql): Promise<Fila[]> {
       left join public.pagos g on g.id = r.pago
       left join public.personas de on de.id = g.de
       left join public.personas recibe on recibe.id = g.a
-      left join public.tareas t on t.id = r.tarea`
+      left join public.tareas t on t.id = r.tarea
+      left join public.temas gr on gr.id = r.tema`
 }
 
 async function mandarTanda(sql: Sql, vapid: Vapid, tanda: Fila[], cuenta: Cuenta): Promise<void> {

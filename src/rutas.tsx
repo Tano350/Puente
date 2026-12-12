@@ -1,10 +1,17 @@
-import { createBrowserRouter, Navigate } from 'react-router'
+import { createBrowserRouter, Navigate, useLocation, useParams } from 'react-router'
 import { Marco } from './componentes/Marco.tsx'
 import { Puerta } from './componentes/Puerta.tsx'
 
 // Mientras se carga la primera sección al abrir la app (un instante: ya está guardada en el dispositivo) no se muestra nada
 function Nada() {
   return null
+}
+
+// Antes de los grupos, esa vista de Grupo se llamaba Intereses: sus direcciones viejas (enlaces, avisos) llevan a las nuevas
+function DeIntereses() {
+  const resto = useParams()['*']
+  const { search, hash } = useLocation()
+  return <Navigate to={`${resto ? `/grupo/grupos/${resto}` : '/grupo/grupos'}${search}${hash}`} replace />
 }
 
 // Acerca y Privacidad no están aquí: son páginas fijas (public/acerca.html y public/privacidad.html)
@@ -27,8 +34,9 @@ export const rutas = createBrowserRouter([
           { path: 'gastos/:id?/:accion?', lazy: () => import('./pantallas/gastos/Gastos.tsx').then((m) => ({ Component: m.Gastos })) },
           // Una sola ruta, para que elegir a alguien no reinicie la búsqueda
           { path: 'grupo/:id?', lazy: () => import('./pantallas/grupo/Grupo.tsx').then((m) => ({ Component: m.Grupo })) },
-          // Intereses, dentro de Grupo: /grupo/intereses, /grupo/intereses/nuevo, /grupo/intereses/:tema y /grupo/intereses/:tema/editar
-          { path: 'grupo/intereses/:tema?/:accion?', lazy: () => import('./pantallas/grupo/Grupo.tsx').then((m) => ({ Component: m.Grupo })) },
+          // Grupos, dentro de Grupo: /grupo/grupos, /grupo/grupos/nuevo, /grupo/grupos/:tema y /grupo/grupos/:tema/editar
+          { path: 'grupo/grupos/:tema?/:accion?', lazy: () => import('./pantallas/grupo/Grupo.tsx').then((m) => ({ Component: m.Grupo })) },
+          { path: 'grupo/intereses/*', element: <DeIntereses /> },
           { path: 'perfil', lazy: () => import('./pantallas/perfil/TuPerfil.tsx').then((m) => ({ Component: m.TuPerfil })) },
           { path: 'perfil/invitados', lazy: () => import('./pantallas/perfil/Invitados.tsx').then((m) => ({ Component: m.Invitados })) },
           { path: '*', element: <Navigate to="/hoy" replace /> },

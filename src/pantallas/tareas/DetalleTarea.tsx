@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { Atras, Aviso, BotonBorde, BotonPrincipal } from '../../componentes/Controles.tsx'
-import { Icono } from '../../componentes/Icono.tsx'
+import { Icono, type NombreIcono } from '../../componentes/Icono.tsx'
 import { PantallaConPie } from '../../componentes/Paneles.tsx'
 import { SinConexion } from '../../componentes/SinConexion.tsx'
 import { useAviso } from '../../componentes/useAviso.ts'
@@ -8,6 +8,7 @@ import { useConectado } from '../../datos/conexion.ts'
 import { usePersonas } from '../../datos/consultas.ts'
 import { atrasada } from '../../datos/estadoTareas.ts'
 import { diaEn, diaLargo, hoyEnCalifornia } from '../../datos/fechas.ts'
+import { grupoVigente, useTemas } from '../../datos/intereses.ts'
 import { primerNombre } from '../../datos/nombres.ts'
 import { useSesion } from '../../datos/sesion.tsx'
 import { borrarTarea, ErrorDeTarea, marcarTarea, puedeCambiarTarea, soltarTarea, tomarTarea, useAsignados, useTareas, useTareasSinSubir, type Tarea } from '../../datos/tareas.ts'
@@ -35,7 +36,7 @@ export function DetalleTarea(props: PropsDetalle) {
   return <Detalle key={props.tarea.id} {...props} />
 }
 
-type Linea = { texto: string; icono?: boolean; atrasada?: boolean }
+type Linea = { texto: string; icono?: NombreIcono; atrasada?: boolean }
 
 function Detalle({ tarea, computador, atras, onEditar, onBorrada }: PropsDetalle) {
   const textos = useTextos()
@@ -43,6 +44,7 @@ function Detalle({ tarea, computador, atras, onEditar, onBorrada }: PropsDetalle
   const { data: personas } = usePersonas()
   const { data: tareas } = useTareas()
   const { data: asignados } = useAsignados()
+  const { data: temas } = useTemas()
   const aviso = useAviso()
   const conectado = useConectado()
   const sinSubir = useTareasSinSubir().has(tarea.id)
@@ -72,30 +74,33 @@ function Detalle({ tarea, computador, atras, onEditar, onBorrada }: PropsDetalle
   const miFila = (asignados ?? []).find((a) => a.tarea === tarea.id && a.persona === yo.id)
 
   // ---------- Las líneas de estado, en palabras ----------
+  // Una línea por cosa: el grupo, quién y, si pasó la fecha, «Atrasada»
   const lineas: Linea[] = []
+  const grupo = grupoVigente(tarea.tema, temas ?? [])
+  if (grupo) lineas.push({ texto: grupo.nombre, icono: 'grupo' })
   switch (estado.modo) {
     case 'cada':
-      lineas.push({ texto: d.cadaUno }, { texto: c.yaLaHicieron(estado.hechas, estado.total) })
+      lineas.push({ texto: c.yaLaHicieron(estado.hechas, estado.total) })
       break
     case 'uno':
       if (estado.tomadaPorMi && estado.personas.length === 1) {
         const dia = miFila ? diaDe(miFila.asignado_en) : null
         lineas.push({ texto: dia ? d.tomasteEl(dia) : d.tomasteHoy })
-      } else if (estado.personas.length > 1) lineas.push({ texto: textos.o(nombresDe(estado.personas, personas, yo.id, textos)) }, { texto: d.bastaUno })
+      } else if (estado.personas.length > 1) lineas.push({ texto: textos.o(nombresDe(estado.personas, personas, yo.id, textos)) })
       else lineas.push({ texto: estado.personas.length === 1 ? nombre(estado.personas[0]) : c.alguien })
       break
     case 'sin':
-      lineas.push({ texto: d.sinAsignarCualquiera })
+      lineas.push({ texto: c.sinAsignar })
       break
     case 'personal':
-      lineas.push({ texto: d.personalSoloTu, icono: true })
+      lineas.push({ texto: c.personal, icono: 'candado' })
       break
   }
   if (estado.hechaPor) {
     const dia = diaDe(estado.hechaPor.en)
     lineas.push({ texto: estado.hechaPor.persona === yo.id ? d.laHiciste(dia) : d.hechaPor(nombre(estado.hechaPor.persona), dia) })
   }
-  if (tarde && tarea.para) lineas.push({ texto: d.atrasada(diaDeTarea(tarea.para, hoy)), atrasada: true })
+  if (tarde && tarea.para) lineas.push({ texto: d.atrasada, atrasada: true })
 
   // ---------- Quién la creó y quién puede cambiarla ----------
   const creadorEsta = tarea.creada_por === yo.id || Boolean(personas?.some((p) => p.id === tarea.creada_por))
@@ -204,8 +209,7 @@ function Detalle({ tarea, computador, atras, onEditar, onBorrada }: PropsDetalle
         <Titulo className={estilos.titulo}>{tarea.titulo}</Titulo>
         {lineas.map((l) => (
           <div key={l.texto} className={estilos.estado} data-atrasada={l.atrasada}>
-            {l.icono && <Icono nombre="candado" medida={15} trazo={2} />}
-            {l.icono && ' '}
+            {l.icono && <Icono nombre={l.icono} medida={15} trazo={2} />}
             {l.texto}
           </div>
         ))}
@@ -231,7 +235,7 @@ function Detalle({ tarea, computador, atras, onEditar, onBorrada }: PropsDetalle
         <>
           <button type="button" className={estilos.plegable} aria-expanded={abierta} onClick={() => setAbierta(!abierta)}>
             <Icono nombre={abierta ? 'abajo' : 'derecha'} medida={18} trazo={2} />
-            {d.yaLaHicieron(hicieron.length)}
+            {d.yaLaHicieron}
           </button>
           {abierta && <p className={estilos.texto}>{textos.y(nombresDe(hicieron, personas, yo.id, textos))}.</p>}
         </>
