@@ -135,6 +135,12 @@ function pago(cambios: Partial<Fila> = {}): Fila {
     asignado: false,
     hecha: false,
     encarga: null,
+    grupo_id: null,
+    grupo_nombre: null,
+    de_que_trata: null,
+    grupo_borrado: null,
+    en_grupo: false,
+    grupo_gente: null,
     ...cambios,
   }
 }
@@ -237,7 +243,7 @@ test('"Te sumó": la consulta trae quién te sumó y usa el interruptor de cambi
   ])
   base.dispositivos = base.dispositivos.slice(0, 1)
   assert.deepEqual(await correr(), { estado: 200, cuerpo: { enviados: 1, descartados: 0, fallidos: 0, dispositivosBorrados: 0 } })
-  assert.match(base.reclamo, /case when r\.tipo = 'sumado' then 'cambios' when r\.tipo in \('tarea', 'vence'\) then 'tareas' else r\.tipo end/)
+  assert.match(base.reclamo, /case when r\.tipo in \('sumado', 'grupo'\) then 'cambios' when r\.tipo in \('tarea', 'vence'\) then 'tareas' else r\.tipo end/)
   assert.match(base.reclamo, /r\.datos ->> 'quien'.* as suma/)
   const aviso = JSON.parse(await descifrar(servicio.llegadas[0].body, celular))
   assert.deepEqual({ ...aviso, cuerpo: undefined }, { titulo: 'Diego te sumó a Visita a Stripe', cuerpo: undefined, url: '/agenda/e2', etiqueta: 'evento-e2' })
@@ -308,6 +314,37 @@ test('Eventos de un tema: la consulta trae el tema y si quien recibe está en é
   const abierto = JSON.parse(await descifrar(servicio.llegadas[0].body, celular))
   assert.equal(abierto.titulo, 'Evento nuevo: Visita a Stripe')
   assert.doesNotMatch(abierto.cuerpo, /Fintech/)
+})
+
+test('Grupos: la consulta trae el grupo, quién te sumó, si sigues en él y quiénes más están; el aviso abre el grupo', async () => {
+  const grupo = (cambios: Partial<Fila>) =>
+    pago({
+      tipo: 'grupo',
+      datos: { quien: 'diego' },
+      pago_id: null,
+      monto: null,
+      paga: null,
+      suma: 'Diego Soto',
+      grupo_id: 'g1',
+      grupo_nombre: 'Casa Palo Alto',
+      en_grupo: true,
+      grupo_gente: ['Diego Soto', 'Sofía Rojas'],
+      ...cambios,
+    })
+  await preparar([grupo({}), grupo({ id: 'aviso-2', en_grupo: false })])
+  base.dispositivos = base.dispositivos.slice(0, 1)
+  assert.deepEqual(await correr(), { estado: 200, cuerpo: { enviados: 1, descartados: 1, fallidos: 0, dispositivosBorrados: 0 } })
+  assert.match(base.reclamo, /returning .*v\.tema\b/)
+  assert.match(base.reclamo, /left join public\.temas gr on gr\.id = r\.tema\b/)
+  assert.match(base.reclamo, /r\.tipo in \('sumado', 'grupo'\) and q\.id = \(r\.datos ->> 'quien'\)::uuid\) as suma/)
+  assert.match(base.reclamo, /gr\.de_que_trata/)
+  assert.match(base.reclamo, /exists \(select 1 from public\.interesados i where i\.tema = gr\.id and i\.persona = r\.persona\) as en_grupo/)
+  assert.match(base.reclamo, /where i\.tema = gr\.id and i\.persona <> r\.persona and q\.sacada_en is null\) as grupo_gente/)
+  for (const columna of ['grupo_id', 'grupo_nombre', 'grupo_borrado', 'en_grupo', 'grupo_gente']) assert.match(base.reclamo, new RegExp(` as ${columna}\\b`))
+  const aviso = JSON.parse(await descifrar(servicio.llegadas[0].body, celular))
+  assert.deepEqual(aviso, { titulo: 'Diego te sumó a Casa Palo Alto', cuerpo: 'Con Diego y Sofía.', url: '/grupo/grupos/g1', etiqueta: 'grupo-g1' })
+  // Lo deshizo quien te sumó (o saliste) antes de que saliera: no llega
+  assert.deepEqual(base.escrituras.find((e) => e.valores[1] === 'aviso-2')?.valores, ['Ya no está en el grupo.', 'aviso-2'])
 })
 
 test('Lo que ya no tiene sentido se descarta sin mandar nada', async () => {

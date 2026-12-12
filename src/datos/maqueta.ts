@@ -307,15 +307,19 @@ function armarTareas(): DatosTareas {
   const dia = (n: number) => sumarDias(hoy, n)
   const instante = (n: number, hora = '10:00') => momento(dia(n), hora)
   const tarea = (id: string, titulo: string, para: string | null, creadaPor: string, creadaHace: number, extra: Partial<Tarea> = {}): Tarea => ({
-    id, titulo, notas: null, para, cada_uno: false, personal: false, creada_por: creadaPor, creada_en: instante(-creadaHace, '09:00'), borrada_en: null, ...extra,
+    id, titulo, notas: null, para, cada_uno: false, personal: false, creada_por: creadaPor, creada_en: instante(-creadaHace, '09:00'), borrada_en: null, tema: null, ...extra,
   })
   const TOMAS = 'tomas.fuenzalida'
   const MARTIN = 'martin.ossa'
   const tareas = [
     tarea('carta', 'Mandar la carta a la Escuela', dia(-2), DIEGO, 8, { notas: 'La firman los 14 y se manda en PDF.' }),
-    tarea('airbnb', 'Cotizar el Airbnb de Palo Alto', dia(1), DIEGO, 5, { notas: 'Para 14, del 5 al 30 de enero. Al menos tres opciones.' }),
+    tarea('airbnb', 'Cotizar el Airbnb de Palo Alto', dia(1), DIEGO, 5, { tema: 'casa', notas: 'Para 14, del 5 al 30 de enero. Al menos tres opciones.' }),
+    // Las de los grupos (Casa Palo Alto y Los Ángeles), como en el diseño
+    tarea('aseo', 'Comprar cosas de aseo', dia(2), CATALINA, 8, { tema: 'casa', notas: 'Papel, detergente y bolsas de basura.' }),
+    tarea('garantia', 'Transferir la garantía', dia(3), CATALINA, 7, { tema: 'casa', cada_uno: true }),
+    tarea('universal', 'Entradas para Universal', dia(11), ANDRES, 6, { tema: 'losangeles', notas: 'Para el sábado 6 de febrero.' }),
     tarea('seguro', 'Pagar el seguro de viaje', dia(3), CATALINA, 7, { cada_uno: true, notas: 'El que pide la Escuela. Mándale el comprobante a Catalina.' }),
-    tarea('auto', 'Reservar el auto', dia(6), DIEGO, 8, { notas: 'Un auto para 7, del 5 al 12 de enero.' }),
+    tarea('auto', 'Reservar el auto', dia(6), DIEGO, 8, { tema: 'losangeles', notas: 'Un auto para 7, del 5 al 12 de febrero.' }),
     tarea('presentacion', 'Armar la presentación del grupo', dia(21), YO, 4, { notas: 'Una lámina por emprendimiento.' }),
     tarea('regalos', 'Regalos para Plug and Play', dia(35), PAULA, 3, { notas: 'Algo chileno para el equipo de Laura Chen.' }),
     tarea('adaptadores', 'Comprar adaptadores de enchufe', null, YO, 2, { personal: true, notas: 'Tipo A y B.' }),
@@ -330,6 +334,9 @@ function armarTareas(): DatosTareas {
   const asignados = [
     fila('carta', YO, 8),
     fila('airbnb', CATALINA, 5),
+    fila('aseo', YO, 8),
+    fila('aseo', MARTINA, 8),
+    ...[YO, CATALINA, DIEGO, MARTINA].map((p) => fila('garantia', p, 7, p === CATALINA ? { hecha_en: instante(-1, '19:00') } : {})),
     ...[YO, ANDRES, ...hechasSeguro, VICENTE, TOMAS, MARTIN].map((p, i) => fila('seguro', p, 7, hechasSeguro.includes(p) ? { hecha_en: instante(-6 + (i % 4), '18:30') } : {})),
     fila('auto', YO, 8),
     fila('auto', DIEGO, 8),
@@ -363,7 +370,7 @@ export function cambiarAsignadosDeMaqueta(cambiar: (lista: Asignado[]) => Asigna
   tareasMaqueta = { ...tareasMaqueta, asignados: cambiar(tareasMaqueta.asignados) }
 }
 
-// ---------- Intereses de ejemplo: los temas del diseño ("Tú" es Josefa; le interesan IA e Impacto) ----------
+// ---------- Grupos de ejemplo: los del diseño ("Tú" es Josefa; está en Casa Palo Alto, IA, Impacto y Los Ángeles) ----------
 type DatosIntereses = { temas: Tema[]; interesados: Interesado[] }
 let intereses: DatosIntereses | null = null
 
@@ -376,15 +383,23 @@ function armarIntereses(): DatosIntereses {
     tema('hardware', 'Hardware', 'Sensores, robots y fábricas.', ANDRES, '2027-01-05'),
     tema('ia', 'IA', 'Modelos, agentes y datos.', CATALINA, '2027-01-04'),
     tema('impacto', 'Impacto', 'Agua, energía y salud.', YO, '2027-01-04'),
+    tema('casa', 'Casa Palo Alto', 'La casa de University Ave.', CATALINA, '2027-01-04'),
+    tema('losangeles', 'Los Ángeles', 'El viaje del 5 al 12 de febrero.', DIEGO, '2027-01-06'),
   ]
   const gente: Record<string, string[]> = {
     fintech: [DIEGO, SOFIA, PAULA, VICENTE],
     hardware: [ANDRES, DIEGO, IGNACIO],
     ia: [CATALINA, YO, ANDRES, BENJAMIN, IGNACIO, JOAQUIN],
     impacto: [YO, FLORENCIA, MARTINA],
+    casa: [CATALINA, YO, DIEGO, MARTINA],
+    losangeles: [DIEGO, YO, ANDRES, BENJAMIN, IGNACIO, JOAQUIN],
   }
+  // En Casa Palo Alto, Catalina sumó a los demás (los otros se sumaron solos)
   const interesados = Object.entries(gente).flatMap(([t, personas]) =>
-    personas.map((persona, i) => ({ tema: t, persona, desde: `${temas.find((x) => x.id === t)?.creado_en.slice(0, 10)}T${String(15 + i).padStart(2, '0')}:30:00Z` })),
+    personas.map((persona, i) => ({
+      tema: t, persona, desde: `${temas.find((x) => x.id === t)?.creado_en.slice(0, 10)}T${String(15 + i).padStart(2, '0')}:30:00Z`,
+      sumado_por: t === 'casa' && persona !== CATALINA ? CATALINA : null,
+    })),
   )
   return { temas, interesados }
 }

@@ -54,6 +54,12 @@ function fila(cambios: Partial<Fila> = {}): Fila {
     asignado: false,
     hecha: false,
     encarga: null,
+    grupo_id: null,
+    grupo_nombre: null,
+    de_que_trata: null,
+    grupo_borrado: null,
+    en_grupo: false,
+    grupo_gente: null,
     ...cambios,
   }
 }
@@ -379,6 +385,70 @@ test('Vence mañana: no se manda si ya no vence mañana, si está hecha, borrada
   assert.equal(descarta(vence({ tarea_borrada: AHORA })), 'Se borró la tarea.')
   assert.equal(descarta(vence({ asignado: false })), 'Ya no está en la tarea.')
   assert.equal(descarta(vence({ quiere: false })), 'Apagó este tipo de aviso.')
+})
+
+// Te sumaron a un grupo: sin evento, con el grupo y quien recibe dentro
+const deGrupo = (c: Partial<Fila> = {}) =>
+  fila({
+    tipo: 'grupo',
+    evento_id: null,
+    titulo: null,
+    lugar: null,
+    direccion: null,
+    inicio: null,
+    fin: null,
+    datos: { quien: 'diego' },
+    suma: 'Diego Soto',
+    grupo_id: 'g1',
+    grupo_nombre: 'Casa Palo Alto',
+    de_que_trata: 'Los que viven en la casa de Palo Alto',
+    en_grupo: true,
+    grupo_gente: ['Diego Soto', 'Sofía Rojas', 'Martina'],
+    ...c,
+  })
+
+test('Te sumaron a un grupo: quién te sumó y de qué se trata; abre el grupo', () => {
+  assert.deepEqual(mensaje(deGrupo()), {
+    titulo: 'Diego te sumó a Casa Palo Alto',
+    cuerpo: 'Los que viven en la casa de Palo Alto',
+    url: '/grupo/grupos/g1',
+    etiqueta: 'grupo-g1',
+    ttl: 86400,
+    urgencia: 'normal',
+  })
+  assert.equal(mensaje(deGrupo({ suma: null })).titulo, 'Te sumaron a Casa Palo Alto')
+  const en = mensaje(deGrupo({ idioma: 'en' }))
+  assert.deepEqual([en.titulo, en.cuerpo], ['Diego added you to Casa Palo Alto', 'Los que viven en la casa de Palo Alto'])
+  assert.equal(mensaje(deGrupo({ idioma: 'en', suma: null })).titulo, 'You were added to Casa Palo Alto')
+  // Espacios de más en el nombre y en de qué se trata
+  const limpio = mensaje(deGrupo({ grupo_nombre: '  Casa   Palo Alto ', de_que_trata: ' Los de la casa \n' }))
+  assert.deepEqual([limpio.titulo, limpio.cuerpo], ['Diego te sumó a Casa Palo Alto', 'Los de la casa'])
+})
+
+test('Te sumaron a un grupo sin «de qué se trata»: quiénes más están, por su nombre de pila', () => {
+  const sinTrata = (c: Partial<Fila> = {}) => deGrupo({ de_que_trata: null, ...c })
+  assert.equal(mensaje(sinTrata()).cuerpo, 'Con Diego, Sofía y Martina.')
+  assert.equal(mensaje(sinTrata({ idioma: 'en' })).cuerpo, 'With Diego, Sofía, and Martina.')
+  assert.equal(mensaje(sinTrata({ grupo_gente: ['Diego Soto', 'Sofía Rojas'] })).cuerpo, 'Con Diego y Sofía.')
+  assert.equal(mensaje(sinTrata({ idioma: 'en', grupo_gente: ['Diego Soto', 'Sofía Rojas'] })).cuerpo, 'With Diego and Sofía.')
+  assert.equal(mensaje(sinTrata({ grupo_gente: ['Diego Soto'] })).cuerpo, 'Con Diego.')
+  // Un «de qué se trata» en blanco cuenta como vacío
+  assert.equal(mensaje(sinTrata({ de_que_trata: '   ' })).cuerpo, 'Con Diego, Sofía y Martina.')
+  // Quien no tiene nombre todavía no aparece
+  assert.equal(mensaje(sinTrata({ grupo_gente: ['Diego Soto', null, '  '] })).cuerpo, 'Con Diego.')
+  // Nadie más en el grupo (te sumó quien administra sin estar en él): solo el título
+  assert.equal(mensaje(sinTrata({ grupo_gente: null })).cuerpo, '')
+  assert.equal(mensaje(sinTrata({ grupo_gente: [] })).titulo, 'Diego te sumó a Casa Palo Alto')
+})
+
+test('Te sumaron a un grupo: no se manda si lo deshicieron, si saliste, si se borró o si apagaste los cambios', () => {
+  assert.equal(descarta(deGrupo({ en_grupo: false })), 'Ya no está en el grupo.')
+  assert.equal(descarta(deGrupo({ grupo_borrado: AHORA })), 'Se borró el grupo.')
+  assert.equal(descarta(deGrupo({ grupo_id: null, grupo_nombre: null })), 'El grupo ya no está.')
+  // Se apaga con el interruptor de cambios: la consulta lo entrega como "quiere"
+  assert.equal(descarta(deGrupo({ quiere: false })), 'Apagó este tipo de aviso.')
+  assert.equal(descarta(deGrupo({ sacada: true })), 'Ya no está en Puente.')
+  assert.equal(descarta(deGrupo({ creado_en: new Date(AHORA.getTime() - 25 * 3600_000) })), 'Venció: tiene más de un día.')
 })
 
 test('Nunca a quien sacaron, a quien apagó ese tipo, ni avisos de hace más de un día', () => {

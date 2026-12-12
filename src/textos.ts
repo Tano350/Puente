@@ -96,7 +96,7 @@ export const es = {
         no_estas: 'Ese día no estás allá.',
         cerrado: 'Solo van los que agrega quien organiza.',
         paso: 'Ese evento ya pasó.',
-        solo_tema: 'Por ahora es solo para los de su tema.',
+        solo_tema: 'Por ahora es solo para los de su grupo.',
         otro: 'No se pudo. Revisa tu conexión y vuelve a intentar.',
       },
       pendientesDe: (lista: string) => `Pendientes: ${lista}`,
@@ -163,67 +163,79 @@ export const es = {
     noCoinciden: 'No coinciden contigo.',
     incompleto: (nombre: string) => `${nombre} todavía no completa su perfil.`,
     aSuCargo: 'Contactos a su cargo',
-    intereses: 'Intereses',
+    grupos: 'Grupos',
   },
-  // Intereses: temas de interés (Fintech, IA…) en Grupo, y eventos que van primero a los de un tema. "comun" lo usan
-  // Grupo, la Agenda y Hoy; cada pantalla suma su propia parte.
-  intereses: {
+  // Grupos (por dentro, temas): Casa Palo Alto, Fintech… en Grupo, sus tareas, y eventos que van primero a los de un
+  // grupo. "comun" lo usan Grupo, Tareas, la Agenda y Hoy; cada pantalla suma su propia parte.
+  grupos: {
     comun: {
       // La vista de Grupo junto a «Estadías»
-      titulo: 'Intereses',
+      titulo: 'Grupos',
       estadias: 'Estadías',
-      meInteresa: 'Me interesa',
-      teInteresa: 'Te interesa',
-      yaNoMeInteresa: 'Ya no me interesa',
-      // La línea de un evento que todavía es solo para los de un tema: si te interesa (o lo organizas) y si no
+      meInteresa: 'Me sumo',
+      yaNoMeInteresa: 'Salir del grupo',
+      // La línea de un evento que todavía es solo para los de un grupo: si estás en él (o lo organizas) y si no
       primeroPara: (tema: string) => `Primero para los de ${tema}`,
       soloParaLosDe: (tema: string) => `Por ahora solo para los de ${tema}`,
-      necesitasConexion: 'Necesitas conexión para sumarte a un tema.',
+      necesitasConexion: 'Necesitas conexión para sumarte a un grupo.',
     },
-    // La lista de temas en Grupo
+    // La lista de grupos en Grupo
     grupo: {
       queVer: 'Qué ver en Grupo',
       nuevo: 'Nuevo',
-      nuevoTema: 'Nuevo tema',
-      vacio: 'Todavía no hay temas.',
-      vacioAyuda: 'Un tema junta a quienes les interesa lo mismo, como Fintech o IA.',
-      nadie: 'Todavía no le interesa a nadie.',
+      nuevoTema: 'Nuevo grupo',
+      vacio: 'Todavía no hay grupos.',
+      vacioAyuda: 'Un grupo junta a quienes comparten algo: una casa, un viaje o una idea.',
+      nadie: 'Todavía no hay nadie.',
       teSumaste: (tema: string) => `Te sumaste a ${tema}.`,
       creaste: (tema: string) => `Creaste ${tema}.`,
-      sinRedCrear: 'Necesitas conexión para crear un tema.',
-      sinRedCambiar: 'Necesitas conexión para cambiar un tema.',
+      sinRedCrear: 'Necesitas conexión para crear un grupo.',
+      sinRedCambiar: 'Necesitas conexión para cambiar un grupo.',
     },
-    // Un tema abierto
+    // Un grupo abierto
     tema: {
       atras: 'Grupo',
       editar: 'Editar',
-      aQuienes: 'A quiénes les interesa',
+      aQuienes: 'Quiénes están',
+      tareas: 'Tareas pendientes',
       proximos: 'Próximos eventos',
       linea: (hora: string, texto: string) => `${hora} · ${texto}`,
       soloElTema: 'Todavía no se abre a todos',
       paraTodos: 'Ya es para todos',
-      sinEventos: (tema: string) => `Todavía no hay eventos para los de ${tema}.`,
       loCreo: (nombre: string, dia: string) => `Lo creó ${nombre} el ${dia}.`,
       loCreaste: (dia: string) => `Lo creaste tú el ${dia}.`,
-      borrar: 'Borrar tema',
+      borrar: 'Borrar grupo',
       borraste: (tema: string) => `Borraste ${tema}.`,
       saliste: (tema: string) => `Ya no estás en ${tema}.`,
       borrarPregunta: (tema: string) => `¿Borrar ${tema}?`,
       borrarAviso: (eventos: string, varios: boolean, tema: string) =>
         varios
-          ? `${eventos} todavía son solo para los de ${tema}. Si borras el tema, se abren a todos y les llega el aviso.`
-          : `${eventos} todavía es solo para los de ${tema}. Si borras el tema, se abre a todos y les llega el aviso.`,
+          ? `${eventos} todavía son solo para los de ${tema}. Si borras el grupo, se abren a todos y les llega el aviso.`
+          : `${eventos} todavía es solo para los de ${tema}. Si borras el grupo, se abre a todos y les llega el aviso.`,
     },
-    // Crear y editar un tema
+    // «Sumar a alguien»: la fila, la hoja o el menú, y sus avisos
+    sumar: {
+      fila: 'Sumar a alguien',
+      titulo: (grupo: string) => `Sumar a ${grupo}`,
+      boton: 'Sumar',
+      botonUno: (nombre: string) => `Sumar a ${nombre}`,
+      botonVarios: (n: number) => `Sumar a ${n} personas`,
+      sumaste: (nombres: string) => `Sumaste a ${nombres}.`,
+      sinRed: 'Necesitas conexión para sumar a alguien.',
+      noEstas: 'Solo los del grupo pueden sumar a otros.',
+      persona: 'Una de esas personas ya no está en Puente.',
+      noEsta: 'Ese grupo ya no está.',
+    },
+    // Crear y editar un grupo
     editar: {
-      nuevo: 'Nuevo tema',
-      editar: 'Editar tema',
+      nuevo: 'Nuevo grupo',
+      editar: 'Editar grupo',
       nombre: 'Nombre',
       deQueTrata: 'De qué se trata',
-      crear: 'Crear tema',
+      crear: 'Crear grupo',
       guardar: 'Guardar',
-      faltaNombre: 'Ponle un nombre al tema.',
-      repetido: (nombre: string) => `Ya hay un tema que se llama ${nombre}.`,
+      faltaNombre: 'Ponle un nombre al grupo.',
+      repetido: (nombre: string) => `Ya hay un grupo que se llama ${nombre}.`,
     },
 
   },
@@ -271,7 +283,7 @@ export const es = {
       creaste: (titulo: string) => `Creaste ${titulo}.`,
       tomaste: 'Tomaste un cupo.',
       vasA: (titulo: string) => `Vas a ${titulo}.`,
-      motivos: { lleno: 'Ya no quedan cupos.', no_estas: 'Ese día no estás allá.', cerrado: 'Solo van los que agrega quien organiza.', paso: 'Ese evento ya pasó.', solo_tema: 'Por ahora es solo para los de su tema.' },
+      motivos: { lleno: 'Ya no quedan cupos.', no_estas: 'Ese día no estás allá.', cerrado: 'Solo van los que agrega quien organiza.', paso: 'Ese evento ya pasó.', solo_tema: 'Por ahora es solo para los de su grupo.' },
       noSeCargo: 'No se pudo cargar la agenda. Revisa tu conexión.',
       reintentar: 'Reintentar',
     },
@@ -411,7 +423,7 @@ export const es = {
       modos: { para_todos: 'Para todos', con_cupo: 'Con cupo', cerrado: 'Cerrado' },
       explicaModo: { para_todos: 'Cada uno confirma si va.', con_cupo: 'Por orden de llegada, con lista de espera.', cerrado: 'Solo van los que agregues.' },
       verLos: (n: number) => `Ver los ${n}`,
-      // Un evento para todos o con cupo puede ir primero a los de un tema; uno cerrado suma a los de un tema
+      // Un evento para todos o con cupo puede ir primero a los de un grupo; uno cerrado suma a los de un grupo
       primeroPara: 'Primero para',
       todos: 'Todos',
       explicaTema: (tema: string) => `Solo los de ${tema} pueden sumarse y les llega el aviso, hasta que lo abras a todos.`,
@@ -715,7 +727,7 @@ export const es = {
     eligeCorto: 'Elige de qué te avisamos.',
     tipos: {
       eventos: 'Eventos nuevos a los que te puedes sumar',
-      cambios: 'Cambios en tus eventos y cuando te suman a uno',
+      cambios: 'Cambios en tus eventos y cuando te suman a uno o a un grupo',
       espera: 'Saliste de la lista de espera',
       recordatorio: 'Una hora antes de cada evento, con la dirección',
       contacto: 'Te asignaron un contacto',
@@ -749,6 +761,7 @@ export const es = {
       motivos: {
         titulo: 'Ponle un título a la tarea.',
         persona: 'Una de esas personas ya no está en Puente.',
+        grupo: 'Ese grupo ya no está.',
         no_esta: 'Esa tarea ya no está.',
         no_asignado: 'Solo quienes tienen la tarea la pueden marcar.',
         tomada: (quien: string | null) => (quien ? `Ya se la tomó ${quien}.` : 'Alguien ya se la tomó.'),
@@ -761,6 +774,8 @@ export const es = {
       queVer: 'Qué tareas ver',
       todas: 'Todas',
       mias: 'Mías',
+      // Sin pendientes en el grupo elegido
+      sinGrupo: (grupo: string) => `No quedan tareas de ${grupo}.`,
       vacio: 'Todavía no hay tareas.',
       sinMias: 'No tienes tareas por hacer.',
       sinRedNueva: 'Necesitas conexión para crear tareas.',
@@ -779,18 +794,14 @@ export const es = {
     },
     detalle: {
       editar: 'Editar',
-      cadaUno: 'Cada uno hace la suya',
-      bastaUno: 'Basta con que uno la haga',
-      sinAsignarCualquiera: 'Sin asignar: cualquiera se la toma',
       tomasteHoy: 'Te la tomaste hoy',
       tomasteEl: (dia: string) => `Te la tomaste el ${dia}`,
-      personalSoloTu: 'Personal: solo tú la ves',
       // "Hecha por Diego el lunes 9", "Hecha por Diego hoy", "La hiciste hoy", "La hiciste el lunes 9"
       hechaPor: (nombre: string, dia: string | null) => (dia ? `Hecha por ${nombre} el ${dia}` : `Hecha por ${nombre} hoy`),
       laHiciste: (dia: string | null) => (dia ? `La hiciste el ${dia}` : 'La hiciste hoy'),
-      atrasada: (dia: string) => `Atrasada: venció el ${dia}`,
+      atrasada: 'Atrasada',
       faltan: 'Faltan',
-      yaLaHicieron: (n: number) => `Ya la hicieron (${n})`,
+      yaLaHicieron: 'Ya la hicieron',
       notas: 'Notas',
       laCreo: (nombre: string, dia: string) => `La creó ${nombre} el ${dia}.`,
       laCreaste: (dia: string) => `La creaste el ${dia}.`,
@@ -817,6 +828,8 @@ export const es = {
       quitarFecha: 'Quitar',
       queHacer: 'Qué hay que hacer',
       faltaTitulo: 'Ponle un título a la tarea.',
+      grupo: 'Grupo',
+      sinGrupo: 'Sin grupo',
       paraQuien: 'Para quién',
       cambiar: 'Cambiar',
       soloTu: 'Solo tú',

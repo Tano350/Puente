@@ -46,8 +46,7 @@
 }
 
 .editar[aria-disabled='true'],
-.borrar[aria-disabled='true'],
-.salir[aria-disabled='true'] {
+.borrar[aria-disabled='true'] {
   opacity: 0.45;
   cursor: default;
 }
@@ -127,8 +126,7 @@ button.abrir {
   cursor: pointer;
 }
 
-button.abrir:focus-visible,
-.salir:focus-visible {
+button.abrir:focus-visible {
   outline: 2px solid var(--acento);
   outline-offset: 2px;
 }
@@ -186,12 +184,6 @@ button.abrir:focus-visible,
   color: var(--sec);
 }
 
-.sinEventos {
-  margin: 6px 0 0;
-  font-size: 16px;
-  line-height: 24px;
-}
-
 .creo {
   margin: 20px 0 0;
   font-size: 14px;
@@ -211,36 +203,6 @@ button.abrir:focus-visible,
   font-size: 15px;
   text-decoration: underline;
   text-underline-offset: 3px;
-  cursor: pointer;
-}
-
-/* ---------- Abajo ---------- */
-.pieDentro {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-/* No se toca: es un texto */
-.teInteresa {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 16px;
-  font-weight: 500;
-}
-
-.salir {
-  flex: none;
-  height: 48px;
-  padding: 0 16px;
-  border: 2px solid var(--tinta);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--tinta);
-  font-size: 16px;
-  font-weight: 500;
   cursor: pointer;
 }
 

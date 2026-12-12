@@ -10,7 +10,7 @@ import estilos from './TemaFormulario.module.css'
 type Props = {
   // En el computador va en la columna de la derecha
   computador: boolean
-  // Si viene, edita ese tema; si no, crea uno nuevo
+  // Si viene, edita ese grupo; si no, crea uno nuevo
   tema?: Tema
   sinRed: boolean
   // Sin conexión, al tocar el botón
@@ -19,10 +19,10 @@ type Props = {
   onListo: (tema: Tema) => void
 }
 
-// «Nuevo tema» y «Editar tema»: nombre y de qué se trata. En el celular tapa todo; en el computador queda a la derecha.
+// «Nuevo grupo» y «Editar grupo»: nombre y de qué se trata. En el celular tapa todo; en el computador queda a la derecha.
 export function TemaFormulario({ computador, tema, sinRed, onSinRed, onCerrar, onListo }: Props) {
   const textos = useTextos()
-  const t = textos.intereses.editar
+  const t = textos.grupos.editar
   const [nombre, setNombre] = useState(tema?.nombre ?? '')
   const [trata, setTrata] = useState(tema?.de_que_trata ?? '')
   const [error, setError] = useState<string | null>(null)

@@ -1,0 +1,87 @@
+/* «Grupo»: la hoja del celular y el menú del computador comparten la lista */
+
+/* El menú del computador, debajo de la fila «Grupo» */
+.menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 8;
+  width: min(360px, 100%);
+  padding: 8px 12px;
+  border: 1px solid var(--regla);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 18px 40px var(--sombra);
+}
+
+.lista {
+  max-height: min(52vh, 460px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.menu .lista {
+  max-height: 232px;
+}
+
+.fila {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 6px 0;
+  border: none;
+  border-top: 1px solid var(--borde);
+  background: transparent;
+  color: var(--tinta);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lista > .fila:first-child {
+  border-top: none;
+}
+
+.menu .fila {
+  min-height: 46px;
+}
+
+.fila:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+
+.circulo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--regla);
+  color: var(--tinta);
+}
+
+.nombre {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 16px;
+  line-height: 22px;
+}
+
+.marca {
+  display: flex;
+  flex: none;
+  color: transparent;
+}
+
+.fila[aria-checked='true'] .marca {
+  color: var(--acento);
+}

@@ -51,10 +51,10 @@ function resumen(gente: Persona[], yo: string, hoy: string, textos: Textos): [st
   return [linea1, null]
 }
 
-// Grupo: las estadías y, en /grupo/intereses, los temas de interés
+// Grupo: las estadías y, en /grupo/grupos, los grupos
 export function Grupo() {
   const { pathname } = useLocation()
-  if (pathname.startsWith('/grupo/intereses')) return <Intereses />
+  if (pathname.startsWith('/grupo/grupos')) return <Intereses />
   return <Estadias />
 }
 
@@ -127,7 +127,7 @@ function Estadias() {
     )
   }
 
-  // Celular: el perfil de una persona es otra pantalla, con "Grupo" para volver (o el tema, si se abrió desde uno)
+  // Celular: el perfil de una persona es otra pantalla, con "Grupo" para volver (o el grupo, si se abrió desde uno)
   if (id) {
     const volver = location.state as { volverA?: string; volverTexto?: string } | null
     const persona = gente.find((p) => p.id === id && p.entro_en)

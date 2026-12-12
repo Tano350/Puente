@@ -10,7 +10,8 @@ import { useConectado } from '../../datos/conexion.ts'
 import { ahora } from '../../datos/fechas.ts'
 import { soloParaTema, useEventos } from '../../datos/eventos.ts'
 import { integrantes } from '../../datos/grupo.ts'
-import { borrarTema, devolverTema, eventosDelTema, meInteresa, puedeCambiarTema, useInteresados, useTemas, yaNoMeInteresa, type Tema } from '../../datos/intereses.ts'
+import { borrarTema, deshacerSumar, devolverTema, ErrorDeTema, eventosDelTema, meInteresa, puedeCambiarTema, sumarATema, useInteresados, useTemas, yaNoMeInteresa, type Tema } from '../../datos/intereses.ts'
+import { primerNombre } from '../../datos/nombres.ts'
 import { useSesion } from '../../datos/sesion.tsx'
 import { useTextos } from '../../textos.ts'
 import { BotonNuevoTema, CabeceraCelular, SegmentoGrupo } from './CabeceraGrupo.tsx'
@@ -21,8 +22,8 @@ import { TemaFormulario } from './TemaFormulario.tsx'
 
 type EstadoDeRuta = { desdeAqui?: boolean } | null
 
-// Intereses, dentro de Grupo: la lista de temas; en el celular el tema ocupa la pantalla, en el computador queda a la
-// derecha. Rutas: /grupo/intereses, /grupo/intereses/nuevo, /grupo/intereses/:tema y /grupo/intereses/:tema/editar.
+// Grupos, dentro de Grupo: la lista de grupos; en el celular el grupo ocupa la pantalla, en el computador queda a la
+// derecha. Rutas: /grupo/grupos, /grupo/grupos/nuevo, /grupo/grupos/:tema y /grupo/grupos/:tema/editar.
 export function Intereses() {
   const textos = useTextos()
   const sesion = useSesion()
@@ -39,7 +40,7 @@ export function Intereses() {
   const [borrando, setBorrando] = useState<Tema | null>(null)
   if (sesion.tipo !== 'dentro') return null
   const yo = sesion.persona
-  const t = textos.intereses
+  const t = textos.grupos
   const c = t.comun
 
   // ---------- Navegación ----------
@@ -47,7 +48,7 @@ export function Intereses() {
   const desdeAqui = (location.state as EstadoDeRuta)?.desdeAqui === true
   const ir = (ruta: string, reemplazar = false) => navigate(ruta, { replace: reemplazar, state: { desdeAqui: reemplazar ? desdeAqui : true } })
   const volver = (ruta: string) => (desdeAqui ? navigate(-1) : navigate(ruta, { replace: true }))
-  const cerrar = () => volver('/grupo/intereses')
+  const cerrar = () => volver('/grupo/grupos')
   const abrir = (ruta: string) => {
     if (location.pathname === ruta) return
     aviso.cerrar()
@@ -59,9 +60,9 @@ export function Intereses() {
   const gente = integrantes([yo, ...(personas ?? []).filter((p) => p.id !== yo.id)], yo.id)
   const nuevo = id === 'nuevo'
   const abierto = id && !nuevo ? lista.find((x) => x.id === id) : undefined
-  // Un tema que ya no está (borrado, deshecho o una dirección vieja) lleva a la lista
-  if (temas && id && !nuevo && !abierto) return <Navigate to="/grupo/intereses" replace />
-  // En el computador, sin tema elegido queda abierto el primero
+  // Un grupo que ya no está (borrado, deshecho o una dirección vieja) lleva a la lista
+  if (temas && id && !nuevo && !abierto) return <Navigate to="/grupo/grupos" replace />
+  // En el computador, sin grupo elegido queda abierto el primero
   const elegido = abierto ?? (esComputador && !id ? lista[0] : undefined)
   const editando = Boolean(abierto && accion === 'editar' && puedeCambiarTema(abierto, yo))
 
@@ -92,28 +93,43 @@ export function Intereses() {
         () => aviso.mostrar(textos.noSeGuardo),
       )
     })
+  // Sumar a otros: avisa a quiénes sumó de verdad y «Deshacer» saca solo a esos
+  const sumarA = (tema: Tema, ids: string[]) =>
+    conConexion(t.sumar.sinRed, () => {
+      void sumarATema(tema.id, ids).then(
+        (sumados) => {
+          if (sumados.length === 0) return
+          const nombres = gente.filter((p) => sumados.includes(p.id)).map(primerNombre)
+          aviso.mostrar(t.sumar.sumaste(textos.y(nombres)), () => void deshacer(() => deshacerSumar(tema.id, sumados)))
+        },
+        (e) => {
+          const motivo = e instanceof ErrorDeTema ? e.motivo : 'otro'
+          aviso.mostrar(motivo === 'no_estas' ? t.sumar.noEstas : motivo === 'persona' ? t.sumar.persona : motivo === 'no_esta' ? t.sumar.noEsta : textos.noSeGuardo)
+        },
+      )
+    })
   const borrar = (tema: Tema) => {
     setBorrando(null)
     conConexion(t.grupo.sinRedCambiar, () => {
       void borrarTema(tema.id).then(
         () => {
-          navigate('/grupo/intereses', { replace: true })
+          navigate('/grupo/grupos', { replace: true })
           aviso.mostrar(t.tema.borraste(tema.nombre), () => void deshacer(() => devolverTema(tema.id)))
         },
         () => aviso.mostrar(textos.noSeGuardo),
       )
     })
   }
-  // Borrar no pregunta, salvo que haya eventos que todavía son solo para este tema: se abren a todos
+  // Borrar no pregunta, salvo que haya eventos que todavía son solo para este grupo: se abren a todos
   const pedirBorrar = (tema: Tema) =>
     conConexion(t.grupo.sinRedCambiar, () => (eventosDelTema(tema.id, eventos ?? []).some((e) => soloParaTema(e) && e.fin > ahora()) ? setBorrando(tema) : borrar(tema)))
   const soloPara = borrando ? eventosDelTema(borrando.id, eventos ?? []).filter((e) => soloParaTema(e) && e.fin > ahora()) : []
 
-  const nuevoTema = () => conConexion(t.grupo.sinRedCrear, () => abrir('/grupo/intereses/nuevo'))
+  const nuevoTema = () => conConexion(t.grupo.sinRedCrear, () => abrir('/grupo/grupos/nuevo'))
   const alTerminar = (tema: Tema) => {
-    if (accion === 'editar') volver(`/grupo/intereses/${tema.id}`)
-    else if (esComputador) ir(`/grupo/intereses/${tema.id}`, true)
-    else volver('/grupo/intereses')
+    if (accion === 'editar') volver(`/grupo/grupos/${tema.id}`)
+    // Al crear, se abre el grupo recién creado (también en el celular)
+    else ir(`/grupo/grupos/${tema.id}`, true)
     if (accion !== 'editar') aviso.mostrar(t.grupo.creaste(tema.nombre))
   }
 
@@ -126,7 +142,7 @@ export function Intereses() {
       tema={abierto}
       sinRed={!conectado}
       onSinRed={() => aviso.mostrar(t.grupo.sinRedCambiar)}
-      onCerrar={() => volver(`/grupo/intereses/${abierto.id}`)}
+      onCerrar={() => volver(`/grupo/grupos/${abierto.id}`)}
       onListo={alTerminar}
     />
   ) : elegido ? (
@@ -136,10 +152,13 @@ export function Intereses() {
       computador={esComputador}
       sinRed={!conectado}
       onAtras={cerrar}
-      onEditar={() => conConexion(t.grupo.sinRedCambiar, () => ir(`/grupo/intereses/${elegido.id}/editar`))}
+      onEditar={() => conConexion(t.grupo.sinRedCambiar, () => ir(`/grupo/grupos/${elegido.id}/editar`))}
       onBorrar={() => pedirBorrar(elegido)}
       onSumar={() => sumarse(elegido)}
       onSalir={() => salirse(elegido)}
+      onSumarA={(ids) => sumarA(elegido, ids)}
+      avisar={aviso.mostrar}
+      cerrarAviso={aviso.cerrar}
     />
   ) : null
 
@@ -160,7 +179,7 @@ export function Intereses() {
     </Hoja>
   )
 
-  // Celular: el tema, nuevo o abierto, ocupa la pantalla
+  // Celular: el grupo, nuevo o abierto, ocupa la pantalla
   if (!esComputador && panel) {
     return (
       <>
@@ -173,7 +192,7 @@ export function Intereses() {
   if (!esComputador && id && !temas) return null
 
   const vacio = temas?.length === 0
-  const sinTemas = (
+  const sinGrupos = (
     <div className={estilos.vacio}>
       <span className={estilos.tuercaVacia} aria-hidden="true" />
       <div className={estilos.vacioTexto}>{t.grupo.vacio}</div>
@@ -191,7 +210,7 @@ export function Intereses() {
       yo={yo.id}
       elegido={esComputador ? elegido?.id : undefined}
       sinRed={!conectado}
-      onAbrir={(tema) => abrir(`/grupo/intereses/${tema.id}`)}
+      onAbrir={(tema) => abrir(`/grupo/grupos/${tema.id}`)}
       onSumar={sumarse}
     />
   )
@@ -203,7 +222,7 @@ export function Intereses() {
         <div className={estilos.cabeceraPc}>
           <div className={estilos.tituloFilaPc}>
             <h1 className={escritorio.titulo}>{textos.grupo.titulo}</h1>
-            <SegmentoGrupo vista="intereses" />
+            <SegmentoGrupo vista="grupos" />
           </div>
           <div className={estilos.derechaPc}>
             <SinConexion />
@@ -212,7 +231,7 @@ export function Intereses() {
         </div>
         <div className={escritorio.cuerpo}>
           <div className={estilos.columnas}>
-            <div className={estilos.columna}>{vacio ? sinTemas : tarjetas}</div>
+            <div className={estilos.columna}>{vacio ? sinGrupos : tarjetas}</div>
             <div className={estilos.lado}>{panel}</div>
           </div>
         </div>
@@ -225,8 +244,8 @@ export function Intereses() {
   // ---------- Celular ----------
   return (
     <div className={estilos.celular}>
-      <CabeceraCelular vista="intereses" conFicha nuevo={<BotonNuevoTema texto={t.grupo.nuevo} apagado={!conectado} onClick={nuevoTema} />} />
-      <div className={estilos.cuerpo}>{vacio ? sinTemas : tarjetas}</div>
+      <CabeceraCelular vista="grupos" conFicha nuevo={<BotonNuevoTema texto={t.grupo.nuevo} apagado={!conectado} onClick={nuevoTema} />} />
+      <div className={estilos.cuerpo}>{vacio ? sinGrupos : tarjetas}</div>
       {hoja}
       <Aviso texto={aviso.texto} onDeshacer={aviso.deshacer} />
     </div>

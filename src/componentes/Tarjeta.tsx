@@ -131,10 +131,10 @@ export function DetallePersona({ persona, yo }: { persona: Persona; yo?: Persona
       )}
       {susTemas.length > 0 && (
         <div className={estilos.bloque}>
-          <div className={estilos.rotulo}>{t.intereses}</div>
+          <div className={estilos.rotulo}>{t.grupos}</div>
           <div className={estilos.cargo}>
             {susTemas.map((tema) => (
-              <button key={tema.id} type="button" className={estilos.cargoFila} onClick={() => navigate(`/grupo/intereses/${tema.id}`)}>
+              <button key={tema.id} type="button" className={estilos.cargoFila} onClick={() => navigate(`/grupo/grupos/${tema.id}`)}>
                 <span className={estilos.cargoNombre}>{tema.nombre}</span>
                 <span className={estilos.filaFlecha}>
                   <Icono nombre="derecha" medida={18} trazo={2} />

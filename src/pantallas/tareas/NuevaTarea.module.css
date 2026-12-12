@@ -251,6 +251,10 @@
   text-overflow: ellipsis;
 }
 
+.filaValor[data-vacio='true'] {
+  color: var(--sec);
+}
+
 .cambiar {
   display: inline-flex;
   align-items: center;

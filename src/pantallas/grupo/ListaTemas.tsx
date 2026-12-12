@@ -1,4 +1,3 @@
-import { Icono } from '../../componentes/Icono.tsx'
 import type { Persona } from '../../datos/consultas.ts'
 import { interesadosDe, leInteresa, type Interesado, type Tema } from '../../datos/intereses.ts'
 import { primerNombre } from '../../datos/nombres.ts'
@@ -11,19 +10,19 @@ type Props = {
   // Los integrantes de Puente, contigo primero (quien salió o nunca entró no se nombra)
   gente: readonly Persona[]
   yo: string
-  // El tema elegido en el computador
+  // El grupo elegido en el computador
   elegido?: string
   sinRed: boolean
   onAbrir: (tema: Tema) => void
   onSumar: (tema: Tema) => void
 }
 
-// Los temas como tarjetas, por nombre: de qué trata, a quiénes les interesa y «Me interesa» o «✓ Te interesa».
-// Toda la tarjeta abre el tema; «Me interesa» queda aparte.
+// Los grupos como tarjetas, por nombre: de qué trata, quiénes están y «Me sumo» donde no estás («Tú» ya dice que estás).
+// Toda la tarjeta abre el grupo; «Me sumo» queda aparte.
 export function ListaTemas({ temas, interesados, gente, yo, elegido, sinRed, onAbrir, onSumar }: Props) {
   const textos = useTextos()
-  const c = textos.intereses.comun
-  const g = textos.intereses.grupo
+  const c = textos.grupos.comun
+  const g = textos.grupos.grupo
   return (
     <ul className={estilos.lista}>
       {temas.map((tema) => {
@@ -40,12 +39,7 @@ export function ListaTemas({ temas, interesados, gente, yo, elegido, sinRed, onA
                 {nombres.length > 0 ? textos.y(nombres) : g.nadie}
               </span>
             </button>
-            {mio ? (
-              <span className={estilos.teInteresa}>
-                <Icono nombre="check" medida={16} trazo={2.25} />
-                {c.teInteresa}
-              </span>
-            ) : (
+            {!mio && (
               <button type="button" className={estilos.meInteresa} aria-disabled={sinRed} onClick={() => onSumar(tema)}>
                 {c.meInteresa}
               </button>

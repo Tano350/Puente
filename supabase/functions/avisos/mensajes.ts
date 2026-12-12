@@ -1,9 +1,9 @@
 // Qué dice cada aviso, en español o en inglés, con las horas de California. También decide, justo antes de
 // mandarlo, si un aviso ya no tiene sentido (se deshizo lo que lo causó, el evento ya empezó, la tarea ya está
-// hecha, apagaste ese tipo…).
+// hecha, saliste del grupo, apagaste ese tipo…).
 // Es puro: no lee la base ni la hora del sistema, así se prueba solo.
 
-export type Tipo = 'eventos' | 'cambios' | 'espera' | 'recordatorio' | 'contacto' | 'pago' | 'sumado' | 'tarea' | 'vence'
+export type Tipo = 'eventos' | 'cambios' | 'espera' | 'recordatorio' | 'contacto' | 'pago' | 'sumado' | 'tarea' | 'vence' | 'grupo'
 export type Idioma = 'es' | 'en'
 export type Urgencia = 'normal' | 'high'
 
@@ -16,11 +16,11 @@ export type Fila = {
   tipo: Tipo
   persona: string
   creado_en: Date
-  // cambios: cómo era antes; sumado y tarea: quién lo hizo; vence: la fecha que se recordó
+  // cambios: cómo era antes; sumado, tarea y grupo: quién lo hizo; vence: la fecha que se recordó
   datos: { antes?: Antes | string | null; quien?: string | null; para?: string | null } | null
   idioma: string
   sacada: boolean
-  // Si no apagó este tipo ('sumado' sigue a 'cambios'; 'tarea' y 'vence', a 'tareas')
+  // Si no apagó este tipo ('sumado' y 'grupo' siguen a 'cambios'; 'tarea' y 'vence', a 'tareas')
   quiere: boolean
   // El evento (eventos, cambios, espera, recordatorio y sumado)
   evento_id: string | null
@@ -36,7 +36,7 @@ export type Fila = {
   estado: 'va' | 'espera' | null
   // Cuántos van
   van: number | null
-  // Quién te sumó (sumado)
+  // Quién te sumó (sumado y grupo)
   suma: string | null
   // El tema del evento, si va primero a los de un tema: cuándo se abrió a todos (vacío: todavía es solo para ellos),
   // cómo se llama el tema y si quien recibe está en él o lo organiza
@@ -69,6 +69,14 @@ export type Fila = {
   hecha: boolean
   // Quién te asignó la tarea (tarea)
   encarga: string | null
+  // El grupo al que te sumaron (grupo): cómo se llama, de qué se trata, si se borró y si quien recibe sigue en él
+  grupo_id: string | null
+  grupo_nombre: string | null
+  de_que_trata: string | null
+  grupo_borrado: Date | null
+  en_grupo: boolean
+  // Los nombres de los demás que están en el grupo (sin quien recibe), por orden de llegada
+  grupo_gente: (string | null)[] | null
 }
 
 // Lo que recibe el service worker, más cómo lo trata el servicio de push
@@ -170,6 +178,13 @@ const limpio = (t: string | null | undefined) => (t ?? '').replace(/\s+/g, ' ').
 const corto = (t: string, maximo: number) => (t.length > maximo ? `${t.slice(0, maximo - 1).trimEnd()}…` : t)
 // El nombre de pila: así se nombran en la app
 const pila = (nombre: string | null) => limpio(nombre).split(' ')[0] || null
+// "Diego, Sofía y Josefa" ("Diego, Sofía, and Josefa"), como la app
+const enLista = (partes: string[], idioma: Idioma) => {
+  if (partes.length <= 1) return partes.join('')
+  if (idioma === 'es') return `${partes.slice(0, -1).join(', ')} y ${partes[partes.length - 1]}`
+  if (partes.length === 2) return `${partes[0]} and ${partes[1]}`
+  return `${partes.slice(0, -1).join(', ')}, and ${partes[partes.length - 1]}`
+}
 
 // "Googleplex · 1600 Amphitheatre Pkwy", sin repetir si el lugar ya es la dirección
 function dondeEs(lugar: string | null, direccion: string | null): string {
@@ -206,6 +221,7 @@ const TEXTOS = {
     paraEl: (dia: string) => `para el ${dia}`,
     venceManana: 'Mañana vence una tarea tuya',
     primeroPara: (tema: string) => `Primero para los de ${tema}.`,
+    con: (gente: string) => `Con ${gente}.`,
   },
   en: {
     nuevo: (t: string) => `New event: ${t}`,
@@ -232,6 +248,7 @@ const TEXTOS = {
     paraEl: (dia: string) => `due ${dia}`,
     venceManana: 'One of your tasks is due tomorrow',
     primeroPara: (tema: string) => `First for the ${tema} group.`,
+    con: (gente: string) => `With ${gente}.`,
   },
 }
 
@@ -261,6 +278,16 @@ export function armar(f: Fila, ahora: Date): Resultado {
     if (f.responsable !== f.persona) return { descartar: 'El contacto ya es de otra persona.' }
     const quien = [limpio(f.contacto_nombre), limpio(f.organizacion)].filter(Boolean).join(' · ')
     return { mensaje: { titulo: t.teAsigno(pila(f.asigna)), cuerpo: corto(quien, 240), url: `/contactos/${f.contacto_id}`, etiqueta: `contacto-${f.contacto_id}`, ttl: DIA_S, urgencia: 'normal' } }
+  }
+
+  // Te sumaron a un grupo: de qué se trata o, si no lo dice, quiénes más están
+  if (f.tipo === 'grupo') {
+    if (!f.grupo_id) return { descartar: 'El grupo ya no está.' }
+    if (f.grupo_borrado) return { descartar: 'Se borró el grupo.' }
+    if (!f.en_grupo) return { descartar: 'Ya no está en el grupo.' }
+    const gente = (f.grupo_gente ?? []).map(pila).filter((n): n is string => n !== null)
+    const cuerpo = limpio(f.de_que_trata) || (gente.length > 0 ? t.con(enLista(gente, idioma)) : '')
+    return { mensaje: { titulo: corto(t.teSumo(pila(f.suma), limpio(f.grupo_nombre)), 90), cuerpo: corto(cuerpo, 240), url: `/grupo/grupos/${f.grupo_id}`, etiqueta: `grupo-${f.grupo_id}`, ttl: DIA_S, urgencia: 'normal' } }
   }
 
   // Los de tareas, antes que los de eventos (no traen evento)
