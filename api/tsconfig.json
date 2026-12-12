@@ -1,0 +1,22 @@
+{
+  // El servidor MCP (/mcp) corre en Vercel con Node. Vercel compila estos archivos con esta configuración (la busca
+  // desde api/); en la app se revisa con «tsc -p api» dentro de npm run build. Los .ts se importan con su extensión:
+  // Node los corre tal cual en las pruebas (node --test) y al compilar pasan a .js.
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": ["ES2023"],
+    "types": ["node"],
+    "module": "nodenext",
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "rewriteRelativeImportExtensions": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "erasableSyntaxOnly": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["**/*.ts"]
+}

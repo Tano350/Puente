@@ -16,6 +16,8 @@ function DeIntereses() {
 
 // Acerca y Privacidad no están aquí: son páginas fijas (public/acerca.html y public/privacidad.html)
 export const rutas = createBrowserRouter([
+  // «Permitir», al conectar Claude o ChatGPT: fuera de Puerta y de Marco (revisa la sesión por su cuenta)
+  { path: 'conectar', HydrateFallback: Nada, lazy: () => import('./pantallas/Conectar.tsx').then((m) => ({ Component: m.Conectar })) },
   {
     element: <Puerta />,
     HydrateFallback: Nada,

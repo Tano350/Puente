@@ -48,7 +48,8 @@ function volviDeUnIntento(): boolean {
   }
 }
 
-export function Entrar() {
+// volverA: adónde vuelve Google al entrar (/conectar la usa para volver a «Permitir»)
+export function Entrar({ volverA }: { volverA?: string } = {}) {
   const sesion = useSesion()
   const { entrar: textos } = useTextos()
   const hayConexion = useConectado()
@@ -70,7 +71,7 @@ export function Entrar() {
       // Igual se intenta entrar
     }
     try {
-      await (noInvitado ? sesion.probarOtraCuenta() : sesion.entrar())
+      await (noInvitado ? sesion.probarOtraCuenta(volverA) : sesion.entrar(volverA))
     } catch {
       setFallo(true)
     }

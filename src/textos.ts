@@ -1097,6 +1097,35 @@ export const es = {
   },
   noSeGuardo: 'No se pudo guardar. Revisa tu conexión y vuelve a intentar.',
   sinConexion: 'Sin conexión',
+  // Claude y ChatGPT: la fila de Tu perfil con las instrucciones y «Permitir» (/conectar). En los pasos, las partes
+  // impares van en negrita (los menús y los botones que hay que tocar).
+  ia: {
+    titulo: 'Claude y ChatGPT',
+    copiar: 'Copiar',
+    copiada: 'Copiada',
+    direccion: 'Dirección para conectar',
+    conectar: 'Conectar',
+    // En el celular: los conectores se agregan en el computador
+    abrirEnElComputador: 'En el computador, abre Claude o ChatGPT.',
+    abrir: 'Abre Claude o ChatGPT.',
+    // Una línea por app
+    dondeClaude: ['Claude: ', 'Personalizar › Conectores › Agregar conector personalizado', '.'],
+    dondeChatgpt: ['ChatGPT (Plus o más): ', 'Plugins › + › Agregar servidor MCP', '.'],
+    pegar: ['Pega la dirección y toca ', 'Permitir', '.'],
+    desconectar: 'Desconectar',
+    comoDesconectar: ['En Conectores (o Plugins), abre Puente y toca ', 'Desconectar', '.'],
+    // «Permitir»
+    pregunta: (app: string) => `¿Conectar ${app} a tu cuenta?`,
+    podra: 'Podrá ver y hacer lo mismo que tú en Puente.',
+    permitir: 'Permitir',
+    cancelar: 'Cancelar',
+    volviendo: (app: string) => `Volviendo a ${app}…`,
+    noSirve: 'Este enlace no sirve',
+    deNuevo: 'Conéctalo de nuevo desde Claude o ChatGPT.',
+    irAPuente: 'Ir a Puente',
+    noSePudo: 'No se pudo. Intenta de nuevo.',
+    reintentar: 'Reintentar',
+  },
   // Lo escrito sin señal que la base rechazó al subir (por ejemplo, borraron el contacto)
   rechazos: {
     uno: {
