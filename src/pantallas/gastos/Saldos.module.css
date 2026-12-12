@@ -131,6 +131,11 @@
   line-height: 20px;
 }
 
+/* El título de Cómo saldar recibe el foco cuando ya no queda ningún "Me pagó" */
+.rotulo:focus {
+  outline: none;
+}
+
 .lista,
 .transferencias {
   margin: 0;
@@ -140,6 +145,9 @@
 
 .lista {
   padding-top: 4px;
+  /* Las filas se reordenan por saldo: si el navegador se ancla a una que cambia de lugar (al marcar «Me pagó»,
+     la persona pasa de las últimas a Al día), arrastra la vista con ella. Que se ancle a lo de más abajo. */
+  overflow-anchor: none;
 }
 
 .persona {
@@ -227,13 +235,6 @@
 }
 
 /* ---------- Cómo saldar ---------- */
-.nota {
-  margin: 0;
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--sec);
-}
-
 .transferencias {
   margin-top: 6px;
 }
@@ -290,6 +291,43 @@
   justify-content: flex-end;
   flex: none;
   width: 20px;
+}
+
+/* Con algún "Me pagó", todas las filas le dejan su lugar */
+.transferencias[data-con-boton='true'] .marca {
+  width: 84px;
+}
+
+/* "Me pagó": como "Tomar" en Tareas */
+.mePago {
+  position: relative;
+  height: 36px;
+  padding: 0 12px;
+  border: 1.5px solid var(--sec);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--tinta);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* Se toca en toda la altura de la fila */
+.mePago::after {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
+}
+
+.mePago[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.mePago:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
 }
 
 .oculto {

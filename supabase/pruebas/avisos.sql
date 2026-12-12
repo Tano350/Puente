@@ -36,6 +36,7 @@ declare
   k3 uuid;
   k4 uuid;
   p1 public.pagos;
+  p2 public.pagos;
   n int;
   quienes uuid[];
   esperados uuid[];
@@ -216,6 +217,18 @@ begin
   if n <> 1 then raise exception 'A recibió % avisos del pago de B (esperaba 1)', n; end if;
   select count(*) into n from public.avisos v where v.tipo = 'pago' and v.persona in (b, h);
   if n <> 0 then raise exception 'Se avisó un pago a quien lo hizo o a quien apagó esos avisos'; end if;
+  -- «Me pagó»: A marca que B le pagó y el aviso le llega a B, no a A; el que marca de H no le llega (los apagó)
+  execute como_usuario using ua;
+  execute 'set local role authenticated';
+  p2 := public.marcar_recibido(b, 300);
+  perform public.marcar_recibido(h, 200);
+  execute 'reset role';
+  select count(*) into n from public.avisos v where v.pago = p2.id and v.persona = b and v.tipo = 'pago';
+  if n <> 1 then raise exception 'B recibió % avisos del «me pagó» de A (esperaba 1)', n; end if;
+  select count(*) into n from public.avisos v where v.pago = p2.id and v.persona <> b;
+  if n <> 0 then raise exception 'El aviso del «me pagó» de A le llegó a alguien más que B'; end if;
+  select count(*) into n from public.avisos v where v.tipo = 'pago' and v.persona = h;
+  if n <> 0 then raise exception 'Se avisó un «me pagó» a quien apagó esos avisos'; end if;
 
   -- Recordatorio: A organiza algo que empieza en media hora y suma a B, D, E, F y G. Le llega a A, B y F;
   -- no a D (los apagó), E (sacada) ni G (sin dispositivos). Ni del que empieza en dos horas ni del cancelado.

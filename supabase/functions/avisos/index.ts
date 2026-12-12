@@ -95,7 +95,9 @@ async function reclamar(sql: Sql): Promise<Fila[]> {
            (select count(*)::int from public.asistentes a where a.evento = e.id and a.estado = 'va') as van,
            (select q.nombre from public.personas q where r.tipo = 'sumado' and q.id = (r.datos ->> 'quien')::uuid) as suma,
            c.id as contacto_id, c.nombre as contacto_nombre, c.organizacion, c.responsable, asigna.nombre as asigna,
-           g.id as pago_id, g.monto, g.borrado_en, de.nombre as paga,
+           g.id as pago_id, g.monto, g.borrado_en, de.nombre as paga, recibe.nombre as recibe,
+           -- Si el aviso es para quien transfirió: lo marcó quien recibe ("Me pagó")
+           coalesce(r.persona = g.de, false) as pagaste,
            -- La fecha como texto ("2027-01-18"): es un día de California, sin hora
            t.id as tarea_id, t.titulo as tarea_titulo, t.para::text as para, t.borrada_en as tarea_borrada,
            exists (select 1 from public.asignados x where x.tarea = t.id and x.persona = r.persona) as asignado,
@@ -113,6 +115,7 @@ async function reclamar(sql: Sql): Promise<Fila[]> {
       left join public.personas asigna on asigna.id = c.asignado_por
       left join public.pagos g on g.id = r.pago
       left join public.personas de on de.id = g.de
+      left join public.personas recibe on recibe.id = g.a
       left join public.tareas t on t.id = r.tarea`
 }
 

@@ -126,6 +126,8 @@ function pago(cambios: Partial<Fila> = {}): Fila {
     monto: 2500,
     borrado_en: null,
     paga: 'Diego Soto',
+    recibe: null,
+    pagaste: false,
     tarea_id: null,
     tarea_titulo: null,
     para: null,

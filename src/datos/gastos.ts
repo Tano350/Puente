@@ -7,6 +7,7 @@ import { leerFoto } from './fotos.ts'
 import { plano } from './grupo.ts'
 import { conBoleta, conGasto, conPartes, conRendicion, ordenDeGastos } from './enEspera.ts'
 import { boletaDeMaqueta, cambiarGastosDeMaqueta, gastosDeMaqueta, modoMaqueta, personaDeMaqueta } from './maqueta.ts'
+import { esYaMarcado, vistoHasta } from './pagos.ts'
 import { supabase } from './supabase.ts'
 import { transferencias, type Transferencia } from './saldar.ts'
 import {
@@ -36,6 +37,7 @@ export type Division = 'iguales' | 'exactos' | 'solo'
 export const CATEGORIAS = ['auto', 'tren', 'bici', 'comida', 'cafe', 'super', 'entrada', 'alojamiento', 'otro'] as const
 export type Categoria = (typeof CATEGORIAS)[number]
 export type { Transferencia }
+export { esYaMarcado }
 
 // ---------- Plata ----------
 // Formato y lectura de montos según el idioma (en plata.ts, que se prueba aparte)
@@ -509,20 +511,35 @@ export async function urlsDeBoletas(rutas: string[]): Promise<string[]> {
 }
 
 // ---------- Saldar ----------
-// Quien transfiere lo marca como pagado; se puede deshacer
-export async function marcarPagado(a: string, monto: number): Promise<Pago> {
+// Quien transfiere lo marca como pagado ("Saldar") y quien recibe, como recibido ("Me pagó"). Lo deshace quien lo marcó.
+// Para no marcar dos veces la misma transferencia, va el pago más nuevo a la vista (pagos.ts); si ya estaba marcado,
+// se recargan los pagos antes de avisar, así se ve cómo quedó.
+
+async function guardarPago(lado: 'pague' | 'recibi', otro: string, monto: number): Promise<Pago> {
   let pago: Pago
   if (import.meta.env.DEV && modoMaqueta) {
-    pago = { id: `pago-${Date.now()}`, de: personaDeMaqueta().id, a, monto, creado_en: ahoraIso(), borrado_en: null }
+    const yo = personaDeMaqueta().id
+    const [de, a] = lado === 'pague' ? [yo, otro] : [otro, yo]
+    pago = { id: `pago-${Date.now()}`, de, a, monto, marcado_por: yo, creado_en: ahoraIso(), borrado_en: null }
     cambiarGastosDeMaqueta((d) => ({ ...d, pagos: [...d.pagos, pago] }))
   } else {
-    const { data, error } = await supabase.rpc('marcar_pagado', { a, monto })
-    if (error) throw error
+    const visto_hasta = vistoHasta(consultas.getQueryData<Pago[]>(['pagos']))
+    const { data, error } =
+      lado === 'pague'
+        ? await supabase.rpc('marcar_pagado', { a: otro, monto, visto_hasta })
+        : await supabase.rpc('marcar_recibido', { de: otro, monto, visto_hasta })
+    if (error) {
+      if (esYaMarcado(error)) await recargar('pagos')
+      throw error
+    }
     pago = data
   }
   await recargar('pagos')
   return pago
 }
+
+export const marcarPagado = (a: string, monto: number): Promise<Pago> => guardarPago('pague', a, monto)
+export const marcarRecibido = (de: string, monto: number): Promise<Pago> => guardarPago('recibi', de, monto)
 
 export async function deshacerPago(id: string): Promise<void> {
   if (import.meta.env.DEV && modoMaqueta) {
