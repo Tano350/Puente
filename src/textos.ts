@@ -917,6 +917,11 @@ export const es = {
       faltaMonto: 'Escribe el monto.',
       montoRaro: 'Escribe el monto como 38,40.',
       faltaPersona: 'Elige al menos una persona.',
+      // Antes de anotar más de US$ 1.000: el monto puede estar en pesos
+      enPesos: '¿Lo escribiste en pesos?',
+      enDolares: (monto: string) => `Puente anota en dólares: serían ${monto}.`,
+      corregirMonto: 'Corregir monto',
+      estaEnDolares: 'Está en dólares',
       // El gasto quedó, pero la foto no se subió (o no se quitó)
       sinFoto: 'El gasto quedó guardado, pero no la foto. Vuelve a intentar.',
     },
@@ -1016,6 +1021,10 @@ export const es = {
       agregarFoto: (titulo: string) => `Sin foto: agregar foto de ${titulo}`,
       subiendoFoto: 'Subiendo…',
       vacio: 'Todavía no tienes gastos para rendir.',
+      // Los gastos que pagaste sin tener parte no están aquí: "En [Arriendo de la casa] pagaste, pero no tienes parte."
+      // Cada nombre abre el gasto.
+      sinParte: { antes: 'En ', despues: ' pagaste, pero no tienes parte.' },
+      abrirGasto: (titulo: string) => `Abrir ${titulo}`,
       // En el computador, en la columna de la derecha
       resumen: (n: number, monto: string) => `${n === 1 ? '1 gasto' : `${n} gastos`}, ${monto}`,
       sinMarcar: 'Sin gastos marcados',

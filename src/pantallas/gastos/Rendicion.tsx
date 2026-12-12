@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { Fragment, useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { Aviso } from '../../componentes/Controles.tsx'
 import { Icono } from '../../componentes/Icono.tsx'
 import { PanelEncima } from '../../componentes/Paneles.tsx'
@@ -6,25 +6,28 @@ import { useAviso } from '../../componentes/useAviso.ts'
 import { estaConectado, useConectado } from '../../datos/conexion.ts'
 import { consultas } from '../../datos/consultas.ts'
 import { plata, prepararBoleta, puedeCambiarBoleta, quitarBoleta, rendir, subirBoleta, type Gasto } from '../../datos/gastos.ts'
+import { useIdioma } from '../../datos/idioma.ts'
 import { nombreCompleto } from '../../datos/nombres.ts'
 import { useSesion } from '../../datos/sesion.tsx'
 import { Brillo, chispasDesde, empujon, Numero } from '../../movimiento/index.ts'
 import { useTextos } from '../../textos.ts'
-import { diaDelGasto, resumir, usePorRendir, type PorRendir } from './RendicionDatos.ts'
+import { diaDelGasto, resumir, usePorRendir, useSinParte, type PorRendir } from './RendicionDatos.ts'
 import { descargarRendicion } from './RendicionPdf.ts'
 import estilos from './Rendicion.module.css'
 
 // La rendición (forma "Lista"): arriba "Vas a rendir" con el total y "Descargar rendición"; abajo, cada gasto en que
-// tienes parte, con su casilla (la misma que "Rindo este gasto" en el detalle del gasto).
+// tienes parte, con su casilla (la misma que "Rindo este gasto" en el detalle del gasto). Al final, los que pagaste sin
+// tener parte, con su nombre para abrirlos ("onAbrir").
 // En el celular es el contenido de la pestaña "Rendición"; en el computador, el panel encima de la lista que abre "Preparar".
 // Numero entrega centavos con decimales mientras rueda
 const centavos = (n: number) => plata(Math.round(n))
 
-export function VistaRendicion({ computador, onCerrar }: { computador: boolean; onCerrar?: () => void }) {
+export function VistaRendicion({ computador, onCerrar, onAbrir }: { computador: boolean; onCerrar?: () => void; onAbrir?: (gasto: Gasto) => void }) {
   const textos = useTextos()
   const t = textos.gastos.rendicion
   const sesion = useSesion()
   const lista = usePorRendir()
+  const sinParte = useSinParte()
   const aviso = useAviso()
   const conectado = useConectado()
   // Lo recién marcado se ve al tiro, mientras la base responde (cuenta solo el último toque de cada gasto)
@@ -109,8 +112,15 @@ export function VistaRendicion({ computador, onCerrar }: { computador: boolean; 
     }
   }
 
+  const nota = <SinParte gastos={sinParte} centrada={!filas.length} onAbrir={onAbrir} />
   let cuerpo = null
-  if (lista && !filas.length) cuerpo = <p className={estilos.vacio}>{t.vacio}</p>
+  if (lista && !filas.length)
+    cuerpo = (
+      <>
+        <p className={estilos.vacio}>{t.vacio}</p>
+        {nota}
+      </>
+    )
   else if (lista)
     cuerpo = (
       <>
@@ -148,6 +158,7 @@ export function VistaRendicion({ computador, onCerrar }: { computador: boolean; 
             />
           ))}
         </div>
+        {nota}
       </>
     )
 
@@ -233,6 +244,34 @@ function Fila({ fila, subiendo, onAlternar, onAgregarFoto }: { fila: PorRendir; 
         </button>
       )}
     </div>
+  )
+}
+
+// "En Arriendo de la casa pagaste, pero no tienes parte.": en la rendición va tu parte de cada gasto, así que lo que
+// pagaste por otros no está en la lista. Cada nombre abre el gasto, por si te falta agregarte.
+function SinParte({ gastos, centrada, onAbrir }: { gastos: Gasto[]; centrada: boolean; onAbrir?: (gasto: Gasto) => void }) {
+  const t = useTextos().gastos.rendicion
+  const idioma = useIdioma()
+  if (!gastos.length) return null
+  // "A, B y C" (en inglés, "A, B, and C"), con cada nombre en su lugar
+  const trozos = new Intl.ListFormat(idioma === 'en' ? 'en-US' : 'es-CL', { type: 'conjunction' }).formatToParts(gastos.map((g) => g.titulo))
+  let cual = 0
+  return (
+    <p className={estilos.sinParte} data-centrada={centrada || undefined}>
+      {t.sinParte.antes}
+      {trozos.map((trozo, i) => {
+        if (trozo.type !== 'element') return <Fragment key={i}>{trozo.value}</Fragment>
+        const gasto = gastos[cual++]
+        return onAbrir ? (
+          <button key={i} type="button" className={estilos.abrirGasto} aria-label={t.abrirGasto(gasto.titulo)} onClick={() => onAbrir(gasto)}>
+            {gasto.titulo}
+          </button>
+        ) : (
+          <Fragment key={i}>{gasto.titulo}</Fragment>
+        )
+      })}
+      {t.sinParte.despues}
+    </p>
   )
 }
 

@@ -255,6 +255,40 @@
   color: var(--sec);
 }
 
+/* Lo que pagaste sin tener parte: abajo de la lista, o del "Todavía no tienes…" */
+.sinParte {
+  margin: 14px 0 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--sec);
+}
+
+.sinParte[data-centrada] {
+  margin-top: 8px;
+  text-align: center;
+}
+
+.abrirGasto {
+  position: relative;
+  max-width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font: inherit;
+  color: var(--tinta);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+/* Se lee como texto, pero se toca en 44 px de alto */
+.abrirGasto::after {
+  content: '';
+  position: absolute;
+  inset: -12px -2px;
+}
+
 /* ---------- Computador ---------- */
 .tituloPanel {
   margin: 0;
