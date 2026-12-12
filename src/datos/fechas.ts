@@ -205,10 +205,15 @@ function desfase(zona: string, instante: Date): number {
   return (Date.UTC(+partes.year, +partes.month - 1, +partes.day, +partes.hour, +partes.minute, +partes.second) - instante.getTime()) / 60_000
 }
 
-// Un día y una hora de California (o de otra zona) como momento en UTC
+// Un día y una hora de California (o de otra zona) como momento en UTC. Son dos pasadas porque en la primera el
+// desfase se mide leyendo la hora como si fuera UTC, y eso puede caer al otro lado de un cambio de horario.
+// Una hora que no existe pasa a la siguiente (2:30 → 3:30) y una que se repite toma la primera.
 export function momento(dia: string, horaYMinutos: string, zona = CALIFORNIA): string {
-  const supuesto = new Date(`${dia}T${horaYMinutos}:00Z`)
-  return new Date(supuesto.getTime() - desfase(zona, supuesto) * 60_000).toISOString()
+  const supuesto = new Date(`${dia}T${horaYMinutos}:00Z`).getTime()
+  const primero = supuesto - desfase(zona, new Date(supuesto)) * 60_000
+  const desfaseCorregido = desfase(zona, new Date(primero))
+  const segundo = supuesto - desfaseCorregido * 60_000
+  return new Date(desfase(zona, new Date(segundo)) === desfaseCorregido ? segundo : primero).toISOString()
 }
 
 // Ahora mismo en California, como momento (en desarrollo, ?hoy= lo fija a las 10:15 de ese día)

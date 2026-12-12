@@ -1,7 +1,7 @@
-// Pruebas de la ventana del viaje: node --test src/datos/fechas.test.ts
+// Pruebas de la ventana del viaje y de las horas: node --test src/datos/fechas.test.ts
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { diaDelMes, indiceEnElViaje, mesesDe, VIAJE, ventanaDelViaje } from './fechas.ts'
+import { CHILE, diaDelMes, hora, indiceEnElViaje, mesesDe, momento, VIAJE, ventanaDelViaje } from './fechas.ts'
 import { cambiarIdioma } from './idioma.ts'
 
 test('si nadie se sale, la ventana es enero y febrero', () => {
@@ -48,4 +48,32 @@ test('los meses de la ventana, con sus días', () => {
 test('el día del mes, sin el día de la semana', () => {
   assert.equal(diaDelMes('2027-01-20', 'es'), '20 de enero')
   assert.equal(diaDelMes('2027-02-03', 'en'), 'February 3')
+})
+
+test('en California, el día en que se adelanta el reloj cada hora se guarda donde es', () => {
+  // El 14 de marzo de 2027 se salta de las 2 a las 3: de UTC-8 a UTC-7
+  assert.equal(momento('2027-03-14', '01:30'), '2027-03-14T09:30:00.000Z')
+  assert.equal(momento('2027-03-14', '03:30'), '2027-03-14T10:30:00.000Z')
+  assert.equal(momento('2027-03-14', '09:00'), '2027-03-14T16:00:00.000Z')
+  for (let h = 0; h < 24; h++) {
+    if (h === 2) continue
+    const texto = `${String(h).padStart(2, '0')}:00`
+    assert.equal(hora(momento('2027-03-14', texto)), texto)
+  }
+})
+
+test('una hora que no existe pasa a la siguiente, y una que se repite toma la primera', () => {
+  assert.equal(momento('2027-03-14', '02:30'), momento('2027-03-14', '03:30'))
+  // El 7 de noviembre la 1:30 ocurre dos veces: a las 08:30 y a las 09:30 UTC
+  assert.equal(momento('2027-11-07', '01:30'), '2027-11-07T08:30:00.000Z')
+})
+
+test('en Chile, la noche en que se atrasa el reloj', () => {
+  // Del 3 al 4 de abril de 2027 las 24:00 vuelven a ser las 23:00
+  assert.equal(momento('2027-04-04', '01:00', CHILE), '2027-04-04T05:00:00.000Z')
+  assert.equal(momento('2027-04-03', '23:30', CHILE), '2027-04-04T02:30:00.000Z')
+})
+
+test('lejos de un cambio de horario la hora se guarda igual que siempre', () => {
+  assert.equal(momento('2027-01-12', '18:30'), '2027-01-13T02:30:00.000Z')
 })
