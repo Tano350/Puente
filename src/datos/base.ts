@@ -625,6 +625,7 @@ export type Database = {
           creado_en: string
           de: string
           id: string
+          marcado_por: string
           monto: number
         }
         Insert: {
@@ -633,6 +634,7 @@ export type Database = {
           creado_en?: string
           de?: string
           id?: string
+          marcado_por?: string
           monto: number
         }
         Update: {
@@ -641,6 +643,7 @@ export type Database = {
           creado_en?: string
           de?: string
           id?: string
+          marcado_por?: string
           monto?: number
         }
         Relationships: [
@@ -1229,13 +1232,32 @@ export type Database = {
       }
       llenar_cupos: { Args: { evento: string }; Returns: undefined }
       marcar_pagado: {
-        Args: { a: string; monto: number }
+        Args: { a: string; monto: number; visto_hasta?: string }
         Returns: {
           a: string
           borrado_en: string | null
           creado_en: string
           de: string
           id: string
+          marcado_por: string
+          monto: number
+        }
+        SetofOptions: {
+          from: "*"
+          to: "pagos"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      marcar_recibido: {
+        Args: { de: string; monto: number; visto_hasta?: string }
+        Returns: {
+          a: string
+          borrado_en: string | null
+          creado_en: string
+          de: string
+          id: string
+          marcado_por: string
           monto: number
         }
         SetofOptions: {

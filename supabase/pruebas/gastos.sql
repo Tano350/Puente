@@ -1,5 +1,5 @@
 -- Prueba de permisos de Gastos: gastos compartidos y "solo", partes que suman, quién cambia, fotos de boletas,
--- pagos y rendiciones.
+-- pagos (también «me pagó», que marca quien recibe) y rendiciones.
 -- Corre en una sola transacción que termina con un error a propósito: si todo está bien, el mensaje es
 -- "PRUEBAS-OK" y no queda nada guardado. Si algo falla, el mensaje dice qué.
 -- Se corre con la Management API de Supabase (POST /v1/projects/<ref>/database/query) como postgres.
@@ -18,6 +18,10 @@ declare
   g5 public.gastos;
   gid uuid := gen_random_uuid();
   p1 public.pagos;
+  p2 public.pagos;
+  p3 public.pagos;
+  d uuid;
+  pista text;
   n int;
   como_usuario constant text := 'select set_config(''request.jwt.claims'', json_build_object(''sub'', $1, ''role'', ''authenticated'')::text, true)';
 begin
@@ -25,6 +29,8 @@ begin
   insert into public.personas (correo) values ('prueba.a@example.com') returning id into a;
   insert into public.personas (correo) values ('prueba.b@example.com') returning id into b;
   insert into public.personas (correo, administra) values ('prueba.c@example.com', true) returning id into c;
+  -- D ya salió del grupo
+  insert into public.personas (correo, sacada_en) values ('prueba.d@example.com', now()) returning id into d;
   insert into auth.users (id, email, aud, role) values
     (ua, 'prueba.a@example.com', 'authenticated', 'authenticated'),
     (ub, 'prueba.b@example.com', 'authenticated', 'authenticated'),
@@ -164,7 +170,7 @@ begin
   end;
   -- B le paga a A; no se puede pagar a sí mismo
   p1 := public.marcar_pagado(a, 1000);
-  if p1.de <> b then raise exception 'El pago no quedó a nombre de quien lo marca'; end if;
+  if p1.de <> b or p1.marcado_por <> b then raise exception 'El pago no quedó a nombre de quien lo marca'; end if;
   begin
     perform public.marcar_pagado(b, 100);
     raise exception 'B se pagó a sí mismo';
@@ -220,6 +226,70 @@ begin
   select count(*) into n from public.pagos where id = p1.id and borrado_en is not null;
   if n <> 1 then raise exception 'B no pudo deshacer su pago'; end if;
 
+  -- «Me pagó»: B marca que le pagó a A y A no lo puede marcar de nuevo si no lo tenía a la vista; con ese pago a la
+  -- vista, sí (es otra transferencia). Cada uno deshace solo lo que marcó.
+  p2 := public.marcar_pagado(a, 700);
+  execute 'reset role';
+  execute como_usuario using ua;
+  execute 'set local role authenticated';
+  begin
+    perform public.marcar_recibido(b, 700, '-infinity');
+    raise exception 'A marcó de nuevo un pago que B ya había marcado';
+  exception when unique_violation then
+    get stacked diagnostics pista = pg_exception_hint;
+    if pista is distinct from 'ya_marcado' then raise; end if;
+  end;
+  p3 := public.marcar_recibido(b, 300, p2.creado_en);
+  if p3.de <> b or p3.a <> a or p3.marcado_por <> a then raise exception 'El «me pagó» no quedó de B a A, marcado por A'; end if;
+  begin
+    perform public.deshacer_pago(p2.id);
+    raise exception 'A deshizo un pago que marcó B';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.marcar_recibido(a, 100);
+    raise exception 'A marcó que se pagó a sí misma';
+  exception when invalid_parameter_value then null;
+  end;
+  -- De D, que salió del grupo, se puede marcar que le pagó (D ya no puede); pagarle a D, no
+  perform public.marcar_recibido(d, 250);
+  begin
+    perform public.marcar_pagado(d, 250);
+    raise exception 'A le pagó a alguien que salió del grupo';
+  exception when invalid_parameter_value then null;
+  end;
+  execute 'reset role';
+  execute como_usuario using ub;
+  execute 'set local role authenticated';
+  begin
+    perform public.deshacer_pago(p3.id);
+    raise exception 'B deshizo el «me pagó» que marcó A';
+  exception when insufficient_privilege then null;
+  end;
+  perform public.deshacer_pago(p2.id);
+  execute 'reset role';
+  execute como_usuario using ua;
+  execute 'set local role authenticated';
+  perform public.deshacer_pago(p3.id);
+  select count(*) into n from public.pagos where id in (p2.id, p3.id) and borrado_en is not null;
+  if n <> 2 then raise exception 'B y A no pudieron deshacer lo que marcaron'; end if;
+  -- Nadie escribe la tabla directo
+  begin
+    insert into public.pagos (de, a, monto) values (b, a, 100);
+    raise exception 'A escribió un pago sin pasar por las funciones';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- Un pago que entra sin decir quién lo marcó (al recuperar una copia vieja) queda a nombre de quien transfirió;
+  -- solo puede marcarlo quien paga o quien recibe
+  execute 'reset role';
+  insert into public.pagos (de, a, monto) values (b, c, 50) returning * into p2;
+  if p2.marcado_por is distinct from b then raise exception 'El pago sin marcado_por no quedó a nombre de quien transfirió'; end if;
+  begin
+    insert into public.pagos (de, a, monto, marcado_por) values (b, c, 50, a);
+    raise exception 'Quedó marcado un pago por alguien que no paga ni recibe';
+  exception when check_violation then null;
+  end;
   execute 'reset role';
   raise exception 'PRUEBAS-OK';
 end

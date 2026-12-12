@@ -45,6 +45,8 @@ function fila(cambios: Partial<Fila> = {}): Fila {
     monto: null,
     borrado_en: null,
     paga: null,
+    recibe: null,
+    pagaste: false,
     tarea_id: null,
     tarea_titulo: null,
     para: null,
@@ -279,7 +281,7 @@ test('Contacto asignado: quién te lo asignó y a quién contactar; abre el cont
   descarta(fila({ ...contacto, contacto_id: null }))
 })
 
-test('Pago: quién te pagó y cuánto; abre Gastos; no se manda si lo deshizo', () => {
+test('Pago: quién te pagó (o marcó que le pagaste) y cuánto; abre Gastos; no se manda si lo deshizo', () => {
   const pago = { tipo: 'pago' as const, evento_id: null, inicio: null, fin: null, pago_id: 'p1', monto: 2550, paga: 'Diego Soto' }
   assert.deepEqual(mensaje(fila(pago)), {
     titulo: 'Diego te pagó US$ 25,50',
@@ -290,6 +292,12 @@ test('Pago: quién te pagó y cuánto; abre Gastos; no se manda si lo deshizo', 
     urgencia: 'normal',
   })
   assert.equal(mensaje(fila({ ...pago, paga: null, idioma: 'en' })).titulo, 'Someone paid you US$25.50')
+  // Lo marcó quien recibe ("Me pagó"): el aviso es para quien transfirió
+  const recibido = { ...pago, pagaste: true, recibe: 'Martina Rojas' }
+  assert.equal(mensaje(fila(recibido)).titulo, 'Martina marcó que le pagaste US$ 25,50')
+  assert.equal(mensaje(fila({ ...recibido, idioma: 'en' })).titulo, 'Martina marked that you paid US$25.50')
+  assert.equal(mensaje(fila({ ...recibido, recibe: null })).titulo, 'Alguien marcó que le pagaste US$ 25,50')
+  assert.equal(descarta(fila({ ...recibido, borrado_en: AHORA })), 'Se deshizo el pago.')
   assert.equal(descarta(fila({ ...pago, borrado_en: AHORA })), 'Se deshizo el pago.')
 })
 

@@ -719,7 +719,7 @@ export const es = {
       espera: 'Saliste de la lista de espera',
       recordatorio: 'Una hora antes de cada evento, con la dirección',
       contacto: 'Te asignaron un contacto',
-      pago: 'Alguien marcó que te pagó',
+      pago: 'Alguien marcó que te pagó o que le pagaste',
       tareas: 'Te asignaron una tarea y el día antes de que venza',
     },
     activar: 'Activar avisos',
@@ -963,14 +963,13 @@ export const es = {
       necesitasConexion: 'Necesitas conexión para cambiar este gasto.',
     },
     saldos: {
-      // Tu tarjeta: debes, te deben o estás al día, y con quiénes (hasta dos nombres; si son más, cuántos)
+      // Tu tarjeta: debes (y a quiénes: hasta dos nombres; si son más, cuántos), te deben o estás al día
       debes: 'Debes',
       teDeben: 'Te deben',
       alDia: 'Estás al día',
       personas: (n: number) => `${n} personas`,
       a: (quienes: string) => `A ${quienes}`,
       transfierele: (quienes: string, varios: boolean) => `${varios ? 'Transfiéreles' : 'Transfiérele'} a ${quienes}.`,
-      teTransfieren: (quienes: string, varios: boolean) => `${quienes} te ${varios ? 'transfieren' : 'transfiere'}.`,
       transferiste: (monto: string, nombre: string) => `Le transferiste ${monto} a ${nombre}.`,
       saldar: 'Saldar',
       alguien: 'Alguien',
@@ -983,7 +982,6 @@ export const es = {
       teDebenCorto: 'te deben',
       debesCorto: 'debes',
       comoSaldar: 'Cómo saldar',
-      menosTransferencias: 'Son las menos transferencias posibles.',
       // Para lectores de pantalla, cada transferencia como frase (null es "tú")
       frase: (de: string | null, a: string | null, monto: string, hecha: boolean) =>
         de === null
@@ -998,6 +996,12 @@ export const es = {
       marcarPagado: 'Marcar como pagado',
       necesitasConexion: 'Necesitas conexión para marcar pagos.',
       pagaste: (nombre: string) => `Marcaste que le pagaste a ${nombre}.`,
+      // En Cómo saldar, quien recibe marca lo que ya le transfirieron (el nombre va para lectores de pantalla)
+      mePago: 'Me pagó',
+      mePagoDe: (nombre: string) => `${nombre} me pagó`,
+      tePago: (nombre: string) => `Marcaste que ${nombre} te pagó.`,
+      // Lo había marcado el otro, o los saldos en pantalla eran de hace un rato: ya se ve cómo quedó
+      yaEstabaMarcado: 'Ese pago ya estaba marcado.',
     },
     rendicion: {
       vasARendir: 'Vas a rendir',

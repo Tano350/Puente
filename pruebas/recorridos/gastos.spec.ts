@@ -348,10 +348,8 @@ test.describe('Gastos', () => {
     // Sobre el monto va la palabra ("debes"), no un signo
     await expect(page.getByText(g.saldos.debesCorto, { exact: true })).toBeVisible()
     await expect(page.getByText(g.saldos.leDeben, { exact: true }).first()).toBeVisible()
-    if (esCelular(page)) {
-      await expect(page.getByRole('heading', { name: g.saldos.comoSaldar })).toBeVisible()
-      await expect(page.getByText(g.saldos.menosTransferencias)).toBeVisible()
-    }
+    // Cómo saldar también está en el computador, en la columna de la derecha
+    await expect(page.getByRole('heading', { name: g.saldos.comoSaldar })).toBeVisible()
   })
 
   test('saldar: marcar que pagué y deshacer', async ({ page }) => {
@@ -374,6 +372,38 @@ test.describe('Gastos', () => {
     // Deshacer devuelve la deuda, con el mismo monto
     await expect(page.getByText(g.saldos.debes, { exact: true }).first()).toBeVisible()
     await expect(page.locator('[data-monto]:visible').first()).toHaveText(deuda)
+  })
+
+  test('me pagó: quien recibe marca lo que le transfirieron, y Deshacer lo devuelve', async ({ page }) => {
+    await abrir(page, GASTOS)
+    // Pagas una cena de tres: los otros dos te deben su parte
+    const p = await anotar(page)
+    await p.getByRole('textbox', { name: an.queFue }).fill('Cena de prueba')
+    await p.getByRole('textbox', { name: an.monto }).fill('600')
+    await soloEntre(p, ['Tú', 'Andrés', 'Benjamín'])
+    await p.getByRole('button', { name: an.anotar }).click()
+    await expect(page.getByRole('status').filter({ hasText: g.lista.anotaste('Cena de prueba') })).toBeVisible()
+    if (esCelular(page)) await page.getByRole('tab', { name: g.pestanas.saldos }).click()
+    // En el computador queda abierto el gasto recién anotado, encima de la columna de la derecha
+    else await panel(page, 'Cena de prueba').getByRole('button', { name: es.cerrar }).click()
+    // La tarjeta dice cuánto te deben, sin una línea de quiénes: eso se ve en Cómo saldar
+    await expect(page.getByText(new RegExp(`^${g.saldos.teDeben}`)).first()).toBeVisible()
+    await expect(page.getByText(/te transfieren?\.$/)).toHaveCount(0)
+    const botones = page.getByRole('button', { name: / me pagó$/ })
+    const cuantos = await botones.count()
+    expect(cuantos).toBeGreaterThan(0)
+    const nombre = (await botones.first().getAttribute('aria-label'))?.replace(/ me pagó$/, '') ?? ''
+    await expect(botones.first()).toHaveText(g.saldos.mePago)
+    await botones.first().click()
+    const aviso = page.getByRole('status').filter({ hasText: g.saldos.tePago(nombre) })
+    await expect(aviso).toBeVisible()
+    // Queda uno menos por marcar y esa transferencia pasa a las pagadas
+    await expect(botones).toHaveCount(cuantos - 1)
+    const pagada = page.getByText(new RegExp(`^${nombre} te transfirió US\\$ `))
+    await expect(pagada).toHaveCount(1)
+    await aviso.getByRole('button', { name: es.deshacer }).click()
+    await expect(botones).toHaveCount(cuantos)
+    await expect(pagada).toHaveCount(0)
   })
 
   test('rendición: marcar y desmarcar gastos', async ({ page }) => {

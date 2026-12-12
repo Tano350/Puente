@@ -692,7 +692,7 @@ export const en: Textos = {
       espera: 'You got a spot from the waitlist',
       recordatorio: 'An hour before each event, with the address',
       contacto: 'A contact was assigned to you',
-      pago: 'Someone marked that they paid you',
+      pago: 'Someone marked that they paid you or that you paid them',
       tareas: 'A task was assigned to you, and the day before it’s due',
     },
     activar: 'Turn on notifications',
@@ -923,7 +923,6 @@ export const en: Textos = {
       personas: (n: number) => `${n} people`,
       a: (quienes: string) => `To ${quienes}`,
       transfierele: (quienes: string) => `Transfer to ${quienes}.`,
-      teTransfieren: (quienes: string) => `${quienes} will pay you.`,
       transferiste: (monto: string, nombre: string) => `You transferred ${monto} to ${nombre}.`,
       saldar: 'Settle up',
       alguien: 'Someone',
@@ -934,7 +933,6 @@ export const en: Textos = {
       teDebenCorto: 'you’re owed',
       debesCorto: 'you owe',
       comoSaldar: 'How to settle up',
-      menosTransferencias: 'This is the fewest transfers possible.',
       frase: (de: string | null, a: string | null, monto: string, hecha: boolean) =>
         de === null
           ? `${hecha ? 'You transferred' : 'You transfer'} ${monto} to ${a}.`
@@ -947,6 +945,10 @@ export const en: Textos = {
       marcarPagado: 'Mark as paid',
       necesitasConexion: 'You need a connection to mark payments.',
       pagaste: (nombre: string) => `You marked that you paid ${nombre}.`,
+      mePago: 'Paid me',
+      mePagoDe: (nombre: string) => `${nombre} paid me`,
+      tePago: (nombre: string) => `You marked that ${nombre} paid you.`,
+      yaEstabaMarcado: 'That payment was already marked.',
     },
     rendicion: {
       vasARendir: 'You’ll report',

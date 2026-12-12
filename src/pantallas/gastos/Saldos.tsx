@@ -5,16 +5,16 @@ import { Aviso } from '../../componentes/Controles.tsx'
 import { Icono } from '../../componentes/Icono.tsx'
 import { useAviso } from '../../componentes/useAviso.ts'
 import { estaConectado } from '../../datos/conexion.ts'
-import { deshacerPago, marcarPagado, plata, type Pago, type Transferencia } from '../../datos/gastos.ts'
-import { Brillo, chispasDesde, empujon, NIVEL, Numero, sinMovimiento, sonar, vibrar } from '../../movimiento/index.ts'
+import { deshacerPago, esYaMarcado, marcarPagado, marcarRecibido, plata, type Pago, type Transferencia } from '../../datos/gastos.ts'
+import { Brillo, chispas, chispasDesde, empujon, NIVEL, Numero, sinMovimiento, sonar, vibrar } from '../../movimiento/index.ts'
 import { useTextos, type Textos } from '../../textos.ts'
 import { Flecha, Saldar } from './Saldar.tsx'
 import { useSaldos, type Saldos } from './SaldosDatos.ts'
 import estilos from './Saldos.module.css'
 
 // Los saldos: tu tarjeta ("Debes US$ 84,00 · A Diego" con "Saldar", "Te deben" o "Estás al día"), los saldos de todos
-// y "Cómo saldar". En el celular, la tarjeta va arriba de la lista y lo demás en la pestaña Saldos; en el computador,
-// la tarjeta y los saldos van siempre a la derecha. Ninguna pieza trae margen por fuera: lo pone quien las ubica.
+// y "Cómo saldar", donde quien recibe marca "Me pagó". En el celular, la tarjeta va arriba de la lista y lo demás en la
+// pestaña Saldos; en el computador, todo va siempre a la derecha. Ninguna pieza trae margen por fuera: lo pone quien las ubica.
 
 // En las listas todo es en dólares, así que los montos van sin "US$"
 const sinMoneda = (centavos: number) => plata(Math.abs(centavos)).replace('US$ ', '')
@@ -28,7 +28,8 @@ const palabraDeSaldo = (t: Textos['gastos']['saldos'], centavos: number, tuyo: b
 
 type Situacion = { tipo: 'debes' | 'teDeben' | 'alDia'; titulo: string; monto: number; detalle: string | null }
 
-// Lo que dice tu tarjeta: cuánto debes y a quiénes, cuánto te deben y quiénes, o que estás al día (con tu último pago)
+// Lo que dice tu tarjeta: cuánto debes y a quiénes, cuánto te deben (quiénes se ve en Cómo saldar) o que estás al día
+// (con tu último pago)
 function situacion(datos: Saldos, textos: Textos, compacta: boolean): Situacion {
   const t = textos.gastos.saldos
   // Hasta dos nombres ("Diego y Martina"); si son más, cuántos
@@ -38,12 +39,23 @@ function situacion(datos: Saldos, textos: Textos, compacta: boolean): Situacion 
     const detalle = a.length === 0 ? null : compacta ? t.transfierele(quienes(a), a.length > 1) : t.a(quienes(a))
     return { tipo: 'debes', titulo: t.debes, monto: -datos.mio, detalle }
   }
-  if (datos.mio > 0) {
-    const de = datos.teDeben.map((x) => x.de)
-    return { tipo: 'teDeben', titulo: t.teDeben, monto: datos.mio, detalle: de.length === 0 ? null : t.teTransfieren(quienes(de), de.length > 1) }
-  }
+  if (datos.mio > 0) return { tipo: 'teDeben', titulo: t.teDeben, monto: datos.mio, detalle: null }
   const ultimo = datos.ultimoTuyo
   return { tipo: 'alDia', titulo: t.alDia, monto: 0, detalle: ultimo ? t.transferiste(plata(ultimo.monto), datos.nombre(ultimo.a)) : null }
+}
+
+// "Deshacer" borra el pago recién marcado; necesita conexión, igual que marcarlo
+function useDeshacerPago(aviso: ReturnType<typeof useAviso>) {
+  const textos = useTextos()
+  return async (pago: Pago) => {
+    if (!estaConectado()) return aviso.mostrar(textos.gastos.saldos.necesitasConexion)
+    aviso.cerrar()
+    try {
+      await deshacerPago(pago.id)
+    } catch {
+      aviso.mostrar(textos.noSeGuardo)
+    }
+  }
 }
 
 // Los billetes de la tarjeta de la pestaña Saldos
@@ -111,25 +123,15 @@ function Tarjeta({ datos, computador, compacta = false, abrirSaldar = false, onS
   const s = retenida ? { ...retenida, monto: real.monto } : real
   const hayMonto = s.monto > 0 || retenida !== null
 
-  // "Deshacer" borra el pago recién marcado
-  const deshacer = async (pago: Pago) => {
-    // Deshacer un pago necesita conexión, igual que marcarlo
-    if (!estaConectado()) return aviso.mostrar(t.necesitasConexion)
-    aviso.cerrar()
-    try {
-      await deshacerPago(pago.id)
-    } catch {
-      aviso.mostrar(textos.noSeGuardo)
-    }
-  }
+  const deshacer = useDeshacerPago(aviso)
   const marcar = async (transferencia: Transferencia) => {
     setMarcando(transferencia)
     pagoEn.current = performance.now()
     try {
       const pago = await marcarPagado(transferencia.a, transferencia.monto)
       aviso.mostrar(t.pagaste(datos.nombre(transferencia.a)), () => void deshacer(pago))
-    } catch {
-      aviso.mostrar(textos.noSeGuardo)
+    } catch (error) {
+      aviso.mostrar(esYaMarcado(error) ? t.yaEstabaMarcado : textos.noSeGuardo)
     }
     setMarcando(null)
     setSaldando(false)
@@ -222,15 +224,53 @@ function ListaSaldos({ datos, enColumna }: { datos: Saldos; enColumna: boolean }
   )
 }
 
-// Las transferencias que faltan (las tuyas primero, marcadas) y, después, las ya pagadas con un check
-function ComoSaldar({ datos }: { datos: Saldos }) {
+// Las transferencias que faltan (las tuyas primero, marcadas) y, después, las ya pagadas con un check. En las que te
+// transfieren, "Me pagó" marca que ya te llegó: la fila pasa a las pagadas y el aviso trae "Deshacer".
+function ComoSaldar({ datos, computador }: { datos: Saldos; computador: boolean }) {
   const textos = useTextos()
   const t = textos.gastos.saldos
+  const aviso = useAviso()
+  const deshacer = useDeshacerPago(aviso)
+  const [marcando, setMarcando] = useState<ReadonlySet<string>>(new Set())
+  const lista = useRef<HTMLUListElement>(null)
+  const titulo = useRef<HTMLHeadingElement>(null)
+  // Al marcar, la fila pasa a las pagadas y su botón se va: si tenía el foco, sigue en el próximo "Me pagó" o en el título
+  const marcado = useRef<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    if (!marcado.current || marcado.current.isConnected) return
+    marcado.current = null
+    if (document.activeElement && document.activeElement !== document.body) return
+    ;(lista.current?.querySelector<HTMLElement>('[data-me-pago]') ?? titulo.current)?.focus({ preventScroll: true })
+  })
   if (datos.pendientes.length === 0 && datos.hechos.length === 0) return null
+
+  const clave = (x: Transferencia) => `${x.de}-${x.a}`
+  const mePago = async (x: Transferencia, boton: HTMLElement) => {
+    if (marcando.has(clave(x))) return
+    if (!estaConectado()) return aviso.mostrar(t.necesitasConexion)
+    const caja = boton.getBoundingClientRect()
+    setMarcando((antes) => new Set(antes).add(clave(x)))
+    try {
+      const pago = await marcarRecibido(x.de, x.monto)
+      marcado.current = boton
+      chispas(caja.left + caja.width / 2, caja.top + caja.height / 2, { cantidad: 0.6 })
+      sonar('exito')
+      vibrar([10, 30, 16])
+      aviso.mostrar(t.tePago(datos.nombre(x.de)), () => void deshacer(pago))
+    } catch (error) {
+      aviso.mostrar(esYaMarcado(error) ? t.yaEstabaMarcado : textos.noSeGuardo)
+    }
+    setMarcando((antes) => {
+      const despues = new Set(antes)
+      despues.delete(clave(x))
+      return despues
+    })
+  }
+
   // Para lectores de pantalla va la frase entera ("Le transfieres US$ 84,00 a Diego."); la flecha es solo para la vista
   const quien = (id: string) => (id === datos.yo ? null : datos.nombre(id))
-  const fila = (clave: string, de: string, a: string, monto: number, hecha: boolean) => (
-    <li key={clave} className={estilos.transferencia} data-tuya={de === datos.yo || a === datos.yo} data-hecha={hecha} data-reparte>
+  const fila = (llave: string, de: string, a: string, monto: number, hecha: boolean, x?: Transferencia) => (
+    <li key={llave} className={estilos.transferencia} data-tuya={de === datos.yo || a === datos.yo} data-hecha={hecha} data-reparte>
       <span className={estilos.oculto}>{t.frase(quien(de), quien(a), plata(monto), hecha)}</span>
       <span className={estilos.quienes} aria-hidden="true">
         <span className={estilos.quien}>{datos.nombre(de)}</span>
@@ -242,19 +282,35 @@ function ComoSaldar({ datos }: { datos: Saldos }) {
       <span className={estilos.cuanto} aria-hidden="true">
         {sinMoneda(monto)}
       </span>
-      <span className={estilos.marca} aria-hidden="true">
-        {hecha && <Icono nombre="check" medida={18} trazo={2.5} />}
+      <span className={estilos.marca}>
+        {hecha ? (
+          <Icono nombre="check" medida={18} trazo={2.5} />
+        ) : x && a === datos.yo ? (
+          <button
+            type="button"
+            data-me-pago
+            className={estilos.mePago}
+            aria-label={t.mePagoDe(datos.nombre(de))}
+            aria-disabled={marcando.has(llave)}
+            onClick={(e) => void mePago(x, e.currentTarget)}
+          >
+            {t.mePago}
+          </button>
+        ) : null}
       </span>
     </li>
   )
   return (
     <>
-      <h2 className={estilos.rotulo}>{t.comoSaldar}</h2>
-      {datos.pendientes.length > 0 && <p className={estilos.nota}>{t.menosTransferencias}</p>}
-      <ul className={estilos.transferencias}>
-        {datos.pendientes.map((x) => fila(`${x.de}-${x.a}`, x.de, x.a, x.monto, false))}
+      <h2 ref={titulo} tabIndex={-1} className={estilos.rotulo}>
+        {t.comoSaldar}
+      </h2>
+      {/* Si hay "Me pagó", todas las filas le dejan su lugar, para que los montos queden alineados */}
+      <ul ref={lista} className={estilos.transferencias} data-con-boton={datos.teDeben.length > 0}>
+        {datos.pendientes.map((x) => fila(clave(x), x.de, x.a, x.monto, false, x))}
         {datos.hechos.map((p) => fila(p.id, p.de, p.a, p.monto, true))}
       </ul>
+      <Aviso texto={aviso.texto} onDeshacer={aviso.deshacer} sobrePie={!computador} conPanel={computador} />
     </>
   )
 }
@@ -268,16 +324,22 @@ export function TarjetaSaldo({ computador, abrirSaldar, onSaldarAbierto }: { com
 }
 
 // En el celular, la pestaña Saldos: tu tarjeta, los saldos de todos y "Cómo saldar".
-// En el computador, con "enColumna", los saldos de todos que van siempre a la derecha, bajo tu tarjeta.
+// En el computador, con "enColumna", los saldos de todos y "Cómo saldar", que van siempre a la derecha, bajo tu tarjeta.
 export function VistaSaldos({ computador, enColumna = false, abrirSaldar, onSaldarAbierto }: { computador: boolean; enColumna?: boolean; abrirSaldar?: boolean; onSaldarAbierto?: () => void }) {
   const datos = useSaldos()
   if (!datos) return null
-  if (enColumna) return <ListaSaldos datos={datos} enColumna />
+  if (enColumna)
+    return (
+      <>
+        <ListaSaldos datos={datos} enColumna />
+        <ComoSaldar datos={datos} computador={computador} />
+      </>
+    )
   return (
     <div>
       <Tarjeta datos={datos} computador={computador} compacta abrirSaldar={abrirSaldar} onSaldarAbierto={onSaldarAbierto} />
       <ListaSaldos datos={datos} enColumna={false} />
-      <ComoSaldar datos={datos} />
+      <ComoSaldar datos={datos} computador={computador} />
     </div>
   )
 }

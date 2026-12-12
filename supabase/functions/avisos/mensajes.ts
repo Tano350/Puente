@@ -55,6 +55,9 @@ export type Fila = {
   monto: number | null
   borrado_en: Date | null
   paga: string | null
+  // Quién lo recibió y si el aviso es para quien transfirió (lo marcó quien recibe: "Josefa marcó que le pagaste")
+  recibe: string | null
+  pagaste: boolean
   // La tarea (tarea y vence)
   tarea_id: string | null
   tarea_titulo: string | null
@@ -196,6 +199,7 @@ const TEXTOS = {
     sinDireccion: 'Sin dirección.',
     teAsigno: (quien: string | null) => (quien ? `${quien} te asignó un contacto` : 'Te asignaron un contacto'),
     tePago: (quien: string | null, monto: string) => `${quien ?? 'Alguien'} te pagó ${monto}`,
+    marcoTuPago: (quien: string | null, monto: string) => `${quien ?? 'Alguien'} marcó que le pagaste ${monto}`,
     saldos: 'Tus saldos ya están al día.',
     teSumo: (quien: string | null, t: string) => (quien ? `${quien} te sumó a ${t}` : `Te sumaron a ${t}`),
     teAsignoTarea: (quien: string | null) => (quien ? `${quien} te asignó una tarea` : 'Te asignaron una tarea'),
@@ -221,6 +225,7 @@ const TEXTOS = {
     sinDireccion: 'No address.',
     teAsigno: (quien: string | null) => (quien ? `${quien} assigned you a contact` : 'You have a new contact'),
     tePago: (quien: string | null, monto: string) => `${quien ?? 'Someone'} paid you ${monto}`,
+    marcoTuPago: (quien: string | null, monto: string) => `${quien ?? 'Someone'} marked that you paid ${monto}`,
     saldos: 'Your balances are up to date.',
     teSumo: (quien: string | null, t: string) => (quien ? `${quien} added you to ${t}` : `You were added to ${t}`),
     teAsignoTarea: (quien: string | null) => (quien ? `${quien} assigned you a task` : 'You were assigned a task'),
@@ -277,7 +282,9 @@ export function armar(f: Fila, ahora: Date): Resultado {
   if (f.tipo === 'pago') {
     if (!f.pago_id || f.monto === null) return { descartar: 'El pago ya no está.' }
     if (f.borrado_en) return { descartar: 'Se deshizo el pago.' }
-    return { mensaje: { titulo: t.tePago(pila(f.paga), plata(f.monto, idioma)), cuerpo: t.saldos, url: '/gastos', etiqueta: `pago-${f.pago_id}`, ttl: DIA_S, urgencia: 'normal' } }
+    const monto = plata(f.monto, idioma)
+    const titulo = f.pagaste ? t.marcoTuPago(pila(f.recibe), monto) : t.tePago(pila(f.paga), monto)
+    return { mensaje: { titulo, cuerpo: t.saldos, url: '/gastos', etiqueta: `pago-${f.pago_id}`, ttl: DIA_S, urgencia: 'normal' } }
   }
 
   // Los demás son de un evento
