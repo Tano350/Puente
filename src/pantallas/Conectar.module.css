@@ -1,0 +1,119 @@
+/* En el celular el texto va al centro y los botones abajo, como en Entrar; en el computador todo va junto y centrado */
+.pantalla {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  max-width: 440px;
+  margin: 0 auto;
+  padding: calc(24px + env(safe-area-inset-top)) 22px calc(28px + env(safe-area-inset-bottom));
+}
+
+.centro {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.quien {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.yo {
+  font-family: var(--letra-titulo);
+  font-weight: 700;
+  font-size: 22px;
+}
+
+.titulo {
+  margin: 14px 0 0;
+  font-family: var(--letra-titulo);
+  font-weight: 700;
+  font-size: 28px;
+  line-height: 32px;
+  text-wrap: balance;
+}
+
+.texto {
+  margin: 8px 0 0;
+  font-size: 16px;
+  line-height: 22px;
+  color: var(--sec-tarjeta);
+  text-wrap: balance;
+}
+
+.botones {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.nota {
+  font-size: 14px;
+  line-height: 20px;
+  text-align: center;
+  color: var(--sec-tarjeta);
+}
+
+.marca,
+.volviendo {
+  color: var(--apagado);
+}
+
+.volviendo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  font-size: 16px;
+  color: var(--sec-tarjeta);
+}
+
+.volviendo svg {
+  color: var(--apagado);
+}
+
+/* La tuerca al centro mientras se revisa la sesión o el enlace; aparece suave para no parpadear si es muy rápido */
+.cargando {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100dvh;
+  color: var(--apagado);
+  animation: aparecer 0.3s ease-out 0.2s both;
+}
+
+@keyframes aparecer {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (min-width: 1024px) {
+  .pantalla {
+    justify-content: center;
+    max-width: 400px;
+  }
+
+  .centro {
+    flex: none;
+  }
+
+  .botones {
+    margin-top: 22px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cargando {
+    animation: none;
+  }
+}

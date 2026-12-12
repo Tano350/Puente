@@ -33,7 +33,8 @@ export default defineConfig({
         // al servidor, que las entrega tal cual (vercel.json). Tampoco el archivo con que Google verifica el sitio.
         globIgnores: ['acerca.html', 'privacidad.html', 'paginas.css', 'letras/**', 'google*.html'],
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/(acerca|privacidad)$/],
+        // /mcp es el servidor para Claude y ChatGPT (api/mcp.ts): si alguien lo abre en el navegador, que responda él
+        navigateFallbackDenylist: [/^\/(acerca|privacidad|mcp)$/, /^\/api\//],
         // Los avisos push viven en public/avisos-sw.js
         importScripts: ['/avisos-sw.js'],
         // La primera vez, el service worker toma el control al instalarse. Una versión nueva, en cambio, espera a que

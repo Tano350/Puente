@@ -17,8 +17,9 @@ type Estado =
   | { tipo: 'dentro'; persona: Persona }
 
 export type Sesion = Estado & {
-  entrar: () => Promise<void>
-  probarOtraCuenta: () => Promise<void>
+  // volverA: adónde vuelve Google al entrar (por defecto /hoy; /conectar vuelve a «Permitir»)
+  entrar: (volverA?: string) => Promise<void>
+  probarOtraCuenta: (volverA?: string) => Promise<void>
   salir: () => Promise<void>
   actualizar: (cambios: CambiosDePersona) => Promise<void>
 }
@@ -98,10 +99,10 @@ export function SesionProvider({ children }: { children: ReactNode }) {
     if (idioma) cambiarIdioma(idioma === 'en' ? 'en' : 'es')
   }, [idioma])
 
-  const entrar = async () => {
+  const entrar = async (volverA = '/hoy') => {
     await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: `${window.location.origin}/hoy`, queryParams: { prompt: 'select_account' } },
+      options: { redirectTo: `${window.location.origin}${volverA}`, queryParams: { prompt: 'select_account' } },
     })
   }
   const salir = async () => {
@@ -110,9 +111,9 @@ export function SesionProvider({ children }: { children: ReactNode }) {
     await supabase.auth.signOut()
     setEstado({ tipo: 'fuera' })
   }
-  const probarOtraCuenta = async () => {
+  const probarOtraCuenta = async (volverA?: string) => {
     await supabase.auth.signOut()
-    await entrar()
+    await entrar(volverA)
   }
   // Guarda cambios del propio perfil y deja a todos con la versión nueva
   const actualizar = async (cambios: CambiosDePersona) => {
