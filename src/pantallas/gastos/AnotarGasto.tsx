@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react'
-import { BotonPrincipal } from '../../componentes/Controles.tsx'
+import { useEffect, useId, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { BotonBorde, BotonPrincipal, Hoja, TituloHoja } from '../../componentes/Controles.tsx'
 import { Icono } from '../../componentes/Icono.tsx'
 import { PanelEncima, PantallaConPie } from '../../componentes/Paneles.tsx'
 import { SinConexion } from '../../componentes/SinConexion.tsx'
@@ -10,6 +11,7 @@ import {
   cambiarGasto,
   categoriaDe,
   partesDe,
+  plata,
   prepararBoleta,
   quitarBoleta,
   subirBoleta,
@@ -35,7 +37,6 @@ import {
   mismosDatos,
   nombresCortos,
   ordenarMonto,
-  presentes,
   sinMoneda,
   soloMonto,
   ultimoGrupo,
@@ -47,6 +48,7 @@ import { AnotarCategoria, AnotarDivision, AnotarQuienPago } from './AnotarElegir
 import { AnotarEntreQuienes } from './AnotarEntreQuienes.tsx'
 import { AnotarFechaFoto, type Boleta } from './AnotarFechaFoto.tsx'
 import { iconoDe } from './categorias.ts'
+import { preguntarMonto, presentes } from './reglas.ts'
 import estilos from './AnotarGasto.module.css'
 
 type Props = { computador: boolean; gasto?: Gasto; onCerrar: () => void; onListo: (gasto: Gasto, como: 'anotado' | 'guardado') => void }
@@ -89,6 +91,16 @@ function Formulario({ computador, gasto, onCerrar, onListo, yo, personas, partes
   const enviando = useRef(false)
   // Lo que ya quedó guardado en esta pantalla: si la foto no sube, reintentar no anota el gasto otra vez
   const guardado = useRef<{ gasto: Gasto; datos: DatosGasto } | null>(null)
+  // "¿Lo escribiste en pesos?": se pregunta antes de anotar un monto de más de US$ 1.000. El foco entra a la pregunta.
+  const [enPesos, setEnPesos] = useState(false)
+  const idPregunta = useId()
+  const pregunta = useRef<HTMLDivElement>(null)
+  const botonCorregir = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!enPesos) return
+    if (computador) botonCorregir.current?.focus({ preventScroll: true })
+    else pregunta.current?.focus({ preventScroll: true })
+  }, [enPesos, computador])
 
   const cuenta = cuentaDe(borrador, gente.map((p) => p.id), yo.id, antes)
   const ultimo = !gasto && gastos && todasLasPartes ? ultimoGrupo(gastos, todasLasPartes, yo.id, gente.map((p) => p.id)) : null
@@ -110,6 +122,8 @@ function Formulario({ computador, gasto, onCerrar, onListo, yo, personas, partes
       return nuevo
     })
     if (soloFormato) return
+    // Con otro monto, la pregunta de los pesos ya no corresponde
+    if ('monto' in cambios) setEnPesos(false)
     // Lo que se corrige deja de marcarse
     const eligen = 'elegidos' in cambios || ('fecha' in cambios && !borrador.elegidosFijos)
     const reparte = 'exactos' in cambios || eligen || 'division' in cambios
@@ -151,16 +165,23 @@ function Formulario({ computador, gasto, onCerrar, onListo, yo, personas, partes
     else if (e.personas) document.querySelector<HTMLElement>('#anotar-entre input[type="checkbox"]')?.focus()
   }
 
-  const guardar = async () => {
+  // "montoVisto": ya dijeron que el monto está en dólares
+  const guardar = async (montoVisto = false) => {
     if (enviando.current || preparando) return
     const nuevos = validar(borrador, cuenta, t)
     setErrores(nuevos)
-    if (hayErrores(nuevos)) return enfocar(nuevos)
+    if (hayErrores(nuevos)) {
+      setEnPesos(false)
+      return enfocar(nuevos)
+    }
     const datos = datosDe(borrador, cuenta)
     const base = guardado.current ?? (gasto && antes ? { gasto, datos: antes } : null)
     const cambiaFoto = boleta.tipo === 'nueva' || (boleta.tipo === 'nada' && Boolean(base?.gasto.boleta))
     // Al editar sin cambiar nada, solo se vuelve
     if (base && !guardado.current && !cambiaFoto && mismosDatos(datos, base.datos)) return onCerrar()
+    // Puente anota en dólares: un monto de más de US$ 1.000 puede estar en pesos (no se pregunta si ya era ese)
+    if (!montoVisto && preguntarMonto(datos.monto, base?.datos.monto)) return setEnPesos(true)
+    setEnPesos(false)
     enviando.current = true
     setGuardando(true)
     setFallo(null)
@@ -189,6 +210,17 @@ function Formulario({ computador, gasto, onCerrar, onListo, yo, personas, partes
     terminar()
     onListo(listo, gasto ? 'guardado' : 'anotado')
   }
+
+  // "Corregir monto" cierra la pregunta y deja el monto marcado para escribirlo de nuevo. La hoja se cierra al tiro
+  // (al cerrarse devuelve el foco a lo que la abrió) y el foco va al monto en el mismo toque, así el celular abre el teclado.
+  const corregirMonto = () => {
+    flushSync(() => setEnPesos(false))
+    const campo = document.getElementById('anotar-monto')
+    if (!(campo instanceof HTMLInputElement)) return
+    campo.focus()
+    campo.setSelectionRange(0, campo.value.length)
+  }
+  const explicaPesos = t.enDolares(plata(cuenta.total ?? 0))
 
   const error = (id: string, texto: string | undefined, sangria: boolean) =>
     texto && (
@@ -354,6 +386,33 @@ function Formulario({ computador, gasto, onCerrar, onListo, yo, personas, partes
   )
 
   if (computador) {
+    // La pregunta de los pesos toma el lugar del botón
+    const preguntaPesos = (
+      <div
+        role="alertdialog"
+        aria-labelledby={`${idPregunta}-titulo`}
+        aria-describedby={`${idPregunta}-explica`}
+        className={estilos.pregunta}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') corregirMonto()
+        }}
+      >
+        <div id={`${idPregunta}-titulo`} className={estilos.preguntaTitulo}>
+          {t.enPesos}
+        </div>
+        <p id={`${idPregunta}-explica`} className={estilos.preguntaExplica}>
+          {explicaPesos}
+        </p>
+        <div className={estilos.preguntaBotones}>
+          <button ref={botonCorregir} type="button" className={estilos.si} onClick={corregirMonto}>
+            {t.corregirMonto}
+          </button>
+          <button type="button" className={estilos.no} onClick={() => void guardar(true)}>
+            {t.estaEnDolares}
+          </button>
+        </div>
+      </div>
+    )
     return (
       <PanelEncima
         etiqueta={titulo}
@@ -366,7 +425,7 @@ function Formulario({ computador, gasto, onCerrar, onListo, yo, personas, partes
         }
         pie={
           <div className={estilos.piePanel}>
-            {boton}
+            {enPesos ? preguntaPesos : boton}
             {seSube}
             {noSeGuardo}
           </div>
@@ -403,6 +462,16 @@ function Formulario({ computador, gasto, onCerrar, onListo, yo, personas, partes
       {elegirPago}
       {elegirDivision}
       {elegirCategoria}
+      <Hoja abierta={enPesos} etiqueta={t.enPesos} alerta onCerrar={() => setEnPesos(false)}>
+        <div ref={pregunta} tabIndex={-1} className={estilos.hojaPregunta}>
+          <TituloHoja>{t.enPesos}</TituloHoja>
+          <p className={estilos.explica}>{explicaPesos}</p>
+          <div className={estilos.hojaBotones}>
+            <BotonPrincipal onClick={corregirMonto}>{t.corregirMonto}</BotonPrincipal>
+            <BotonBorde onClick={() => void guardar(true)}>{t.estaEnDolares}</BotonBorde>
+          </div>
+        </div>
+      </Hoja>
     </>
   )
 }

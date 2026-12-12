@@ -1,6 +1,7 @@
 import { partesDe, useGastos, usePartes, useRendiciones, type Gasto, type Parte } from '../../datos/gastos.ts'
 import { conMayuscula, diaDeLaSemana, diaLargo, hoyEnCalifornia, sumarDias } from '../../datos/fechas.ts'
 import { useSesion } from '../../datos/sesion.tsx'
+import { pagadosSinParte } from './reglas.ts'
 
 // La rendición: los gastos en que tienes parte, cuánto rindes de cada uno y cuáles marcaste.
 
@@ -26,6 +27,15 @@ export function usePorRendir(): PorRendir[] | null {
     const monto = montoQueRindes(gasto, partes, yo)
     return monto > 0 ? [{ gasto, monto, marcado: rindo.has(gasto.id) }] : []
   })
+}
+
+// Los gastos compartidos que pagaste sin tener parte: no están en la lista, y la rendición dice por qué
+export function useSinParte(): Gasto[] {
+  const sesion = useSesion()
+  const { data: gastos } = useGastos()
+  const { data: partes } = usePartes()
+  if (sesion.tipo !== 'dentro' || !gastos || !partes) return []
+  return pagadosSinParte(gastos, partes, sesion.persona.id)
 }
 
 // Lo marcado: cuántos, cuánto suman y cuántos no tienen foto de la boleta

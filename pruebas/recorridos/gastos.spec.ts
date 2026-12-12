@@ -111,6 +111,15 @@ test.describe('Gastos', () => {
     await expect(p.getByRole('status').filter({ hasText: an.cadaUna(4, 'US$ 10,00') })).toBeVisible()
   })
 
+  test('antes del viaje, "Nuevo gasto" parte con todos marcados, también quien paga', async ({ page }) => {
+    // El 10 de diciembre nadie está allá; Tomás y Martín todavía no ponen sus fechas
+    await abrir(page, '/gastos?maqueta=lista&hoy=2026-12-10')
+    const p = await anotar(page)
+    await expect(p.getByRole('checkbox', { name: /^Tú / })).toBeChecked()
+    await expect(p.getByRole('checkbox', { name: /^Andrés / })).toBeChecked()
+    await expect(p.getByRole('button', { name: an.ninguno, exact: true })).toBeVisible()
+  })
+
   test('la foto de la boleta: tocarla la abre y la X la quita', async ({ page }) => {
     await abrir(page, GASTOS)
     const p = await anotar(page)
@@ -263,6 +272,39 @@ test.describe('Gastos', () => {
     await expect(p.getByText(an.faltaMonto)).toBeVisible()
   })
 
+  test('más de US$ 1.000 pregunta si está en pesos: corregir deja el monto listo para escribirlo', async ({ page }) => {
+    await abrir(page, GASTOS)
+    const p = await anotar(page)
+    await p.getByRole('textbox', { name: an.queFue }).fill('Arriendo de prueba')
+    const monto = p.getByRole('textbox', { name: an.monto })
+    await monto.fill('4500000')
+    await p.getByRole('button', { name: an.anotar }).click()
+    const pregunta = page.getByRole('alertdialog', { name: an.enPesos })
+    await expect(pregunta).toContainText(an.enDolares('US$ 4.500.000,00'))
+    await pregunta.getByRole('button', { name: an.corregirMonto }).click()
+    await expect(pregunta).toHaveCount(0)
+    // El monto queda marcado: lo que se escribe lo reemplaza
+    await expect(monto).toBeFocused()
+    await page.keyboard.type('5650')
+    await expect(monto).toHaveValue('5650')
+    // También en dólares pasa de US$ 1.000: se anota al decir que está en dólares
+    await p.getByRole('button', { name: an.anotar }).click()
+    await page.getByRole('alertdialog', { name: an.enPesos }).getByRole('button', { name: an.estaEnDolares }).click()
+    await expect(page.getByRole('status').filter({ hasText: g.lista.anotaste('Arriendo de prueba') })).toBeVisible()
+  })
+
+  test('editar otra cosa de un gasto de más de US$ 1.000 no vuelve a preguntar', async ({ page }) => {
+    await abrir(page, GASTOS)
+    // El Airbnb de la primera semana: US$ 1.031,38 entre los 14
+    await gasto(page, 'Airbnb de la primera semana').click()
+    await panel(page, 'Airbnb de la primera semana').getByRole('button', { name: g.detalle.editar }).click()
+    const p = panel(page, an.editar)
+    await p.getByRole('textbox', { name: an.queFue }).fill('Airbnb de Palo Alto')
+    await p.getByRole('button', { name: an.guardar }).click()
+    await expect(page.getByRole('status').filter({ hasText: g.lista.guardaste })).toBeVisible()
+    await expect(page.getByRole('alertdialog', { name: an.enPesos })).toHaveCount(0)
+  })
+
   test('detalle de un gasto', async ({ page }) => {
     await abrir(page, GASTOS)
     await gasto(page, 'Uber al Plug and Play').click()
@@ -351,5 +393,27 @@ test.describe('Gastos', () => {
     await uber.click()
     await expect(uber).toHaveAttribute('aria-checked', 'true')
     await expect(page.getByText(g.rendicion.cuantos(1))).toBeVisible()
+  })
+
+  test('rendición: lo que pagaste sin tener parte se nombra, y el nombre abre el gasto', async ({ page }) => {
+    await abrir(page, GASTOS)
+    const p = await anotar(page)
+    await p.getByRole('textbox', { name: an.queFue }).fill('Regalo de prueba')
+    await p.getByRole('textbox', { name: an.monto }).fill('20')
+    await soloEntre(p, ['Andrés', 'Benjamín'])
+    await p.getByRole('button', { name: an.anotar }).click()
+    await expect(page.getByRole('status').filter({ hasText: g.lista.anotaste('Regalo de prueba') })).toBeVisible()
+    if (esCelular(page)) await page.getByRole('tab', { name: g.pestanas.rendicion }).click()
+    else {
+      // En el computador queda abierto el gasto recién anotado, encima de la columna de la derecha
+      await panel(page, 'Regalo de prueba').getByRole('button', { name: es.cerrar }).click()
+      await page.getByRole('button', { name: g.rendicion.prepararRendicion }).click()
+    }
+    const r = g.rendicion.sinParte
+    await expect(page.getByText(`${r.antes}Regalo de prueba${r.despues}`, { exact: true })).toBeVisible()
+    // No está en la lista: no tienes parte que rendir
+    await expect(page.getByRole('checkbox', { name: /Regalo de prueba/ })).toHaveCount(0)
+    await page.getByRole('button', { name: g.rendicion.abrirGasto('Regalo de prueba') }).click()
+    await expect(panel(page, 'Regalo de prueba').getByRole('heading', { name: 'Regalo de prueba' })).toBeVisible()
   })
 })

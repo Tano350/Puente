@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { usePersonas, type Persona } from './consultas.ts'
+import { estaAlla, tieneFechas, type ConFechas } from './estadia.ts'
 import { ventanaDelViaje, type Ventana } from './fechas.ts'
 import { nombreCompleto } from './nombres.ts'
 import { useSesion } from './sesion.tsx'
@@ -16,15 +17,8 @@ export function useViaje(): Ventana {
   return useMemo(() => ventanaDelViaje([...(personas ?? []).filter((p) => !p.sacada_en), ...(yo ? [yo] : [])]), [personas, yo])
 }
 
-export type ConFechas = Persona & { llega: string; vuelve: string }
-
-export function tieneFechas(persona: Persona): persona is ConFechas {
-  return Boolean(persona.llega && persona.vuelve)
-}
-
-export function estaAlla(persona: Persona, dia: string): boolean {
-  return tieneFechas(persona) && persona.llega <= dia && dia <= persona.vuelve
-}
+// Las fechas de estadía están en estadia.ts (para probarlas con node); se siguen exportando desde aquí
+export { estaAlla, tieneFechas, type ConFechas }
 
 export const porNombre = (a: Persona, b: Persona) => nombreCompleto(a).localeCompare(nombreCompleto(b), 'es')
 

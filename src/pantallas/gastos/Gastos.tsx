@@ -132,7 +132,7 @@ export function Gastos() {
     ) : abierto ? (
       <DetalleGasto key={abierto.id} gasto={abierto} computador={esComputador} onCerrar={cerrar} onEditar={() => ir(`/gastos/${abierto.id}/editar`)} onEliminado={alEliminar} />
     ) : verRendicion ? (
-      <VistaRendicion computador onCerrar={cerrar} />
+      <VistaRendicion computador onCerrar={cerrar} onAbrir={(g) => abrir(`/gastos/${g.id}`)} />
     ) : null
 
   // ---------- Celular: el gasto, nuevo o abierto, ocupa la pantalla ----------
@@ -276,7 +276,7 @@ export function Gastos() {
             {contenido}
           </>
         ) : (
-          <div className={estilos.arriba}>{pestana === 'saldos' ? <VistaSaldos computador={false} abrirSaldar={saldarAlLlegar} onSaldarAbierto={alAbrirseSaldar} /> : <VistaRendicion computador={false} />}</div>
+          <div className={estilos.arriba}>{pestana === 'saldos' ? <VistaSaldos computador={false} abrirSaldar={saldarAlLlegar} onSaldarAbierto={alAbrirseSaldar} /> : <VistaRendicion computador={false} onAbrir={(g) => abrir(`/gastos/${g.id}`)} />}</div>
         )}
       </div>
       <button type="button" className={estilos.anotar} onClick={() => abrir('/gastos/nuevo')}>
