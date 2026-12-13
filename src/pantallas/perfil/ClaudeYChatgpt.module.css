@@ -1,0 +1,96 @@
+.direccion {
+  position: relative;
+  margin-top: 16px;
+  border: 1.5px solid var(--regla);
+  border-radius: 8px;
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.url {
+  padding: 11px 12px;
+  font-size: 15px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.copiar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 44px;
+  padding: 0;
+  border: none;
+  border-top: 1px solid var(--regla);
+  background: transparent;
+  color: var(--acento);
+  font-size: 16px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.subtitulo {
+  margin: 20px 0 2px;
+  font-family: var(--letra-titulo);
+  font-weight: 700;
+  font-size: 20px;
+  line-height: 24px;
+}
+
+/* Números en círculos, como en los pasos de instalar pero sin raya entre pasos */
+.pasos {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: paso;
+}
+
+.paso {
+  position: relative;
+  padding: 6px 0 6px 34px;
+  font-size: 16px;
+  line-height: 22px;
+}
+
+/* En el paso 2, Claude y ChatGPT van cada uno en su línea */
+.linea {
+  display: block;
+}
+.paso::before {
+  counter-increment: paso;
+  content: counter(paso);
+  position: absolute;
+  left: 0;
+  top: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 23px;
+  height: 23px;
+  border: 1.5px solid var(--sec);
+  border-radius: 50%;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.ruta {
+  font-weight: 500;
+}
+
+.texto {
+  margin: 8px 0 0;
+  font-size: 16px;
+  line-height: 22px;
+  color: var(--sec-tarjeta);
+}
+
+.soloLector {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

@@ -37,11 +37,12 @@ import {
   type Preferencias,
 } from './formularios.tsx'
 import { CalendariosDelViaje } from './CalendariosDelViaje.tsx'
+import { ClaudeYChatgpt } from './ClaudeYChatgpt.tsx'
 import { elegirIdioma, HojaIdioma, MenuIdioma, nombreDelIdioma } from './Idioma.tsx'
 import estilosIdioma from './Idioma.module.css'
 import estilos from './TuPerfil.module.css'
 
-type Abierto = 'editar' | 'fechas' | 'avisos' | 'instalar' | 'calendario'
+type Abierto = 'editar' | 'fechas' | 'avisos' | 'instalar' | 'ia' | 'calendario'
 
 // Cómo se envuelve cada ajuste: pantalla propia en el celular, panel encima en el computador
 type Envoltura = { titulo: string; pie?: ReactNode; children: ReactNode }
@@ -324,6 +325,8 @@ export function TuPerfil() {
       {fila(<FilaInterruptor etiqueta={t.sonido} activo={sonido} onCambio={cambiarSonido} />)}
       {fila(<Fila etiqueta={textos.avisos.titulo} valor={dispositivo.avisos ? t.activados : t.apagados} onClick={() => abrir('avisos')} />, true)}
       {!dispositivo.instalada && fila(<Fila etiqueta={textos.primeraVez.tareas.instalar} onClick={() => setAbierto('instalar')} />)}
+      {/* Solo instrucciones y una dirección para copiar: no necesita conexión */}
+      {fila(<Fila etiqueta={textos.ia.titulo} onClick={() => setAbierto('ia')} />)}
       {persona.administra &&
         fila(<Fila etiqueta={t.invitados} valor={t.yaEntraron(entraron, activos.length)} onClick={() => (hayConexion ? navigate('/perfil/invitados') : aviso.mostrar(t.necesitaConexion))} />, true)}
       {persona.administra &&
@@ -336,6 +339,7 @@ export function TuPerfil() {
     if (abierto === 'fechas') return <EditarFechas persona={persona} marco={marco} alTerminar={cerrar} />
     if (abierto === 'avisos') return <AjusteAvisos persona={persona} activos={dispositivo.avisos} marco={marco} alActivar={(texto) => { dispositivo.setAvisos(true); cerrar(texto) }} />
     if (abierto === 'instalar') return <AjusteInstalar marco={marco} alInstalar={() => { dispositivo.setInstalada(true); cerrar() }} />
+    if (abierto === 'ia') return marco({ titulo: textos.ia.titulo, children: <ClaudeYChatgpt /> })
     if (abierto === 'calendario') return <AjusteCalendario conectado={conectado} marco={marco} />
     return null
   }
