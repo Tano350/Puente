@@ -51,7 +51,7 @@ function pago(cambios: Partial<Pago>): Pago {
 
 type Datos = { gastos?: Gasto[]; partes?: Parte[]; pagos?: Pago[]; rendiciones?: Tables<'rendiciones'>[]; rpc?: Record<string, unknown> }
 
-// Las tablas responden como la base: con los filtros eq/is de la cadena aplicados
+// Las tablas responden como la base: con los filtros eq/is/gte/in de la cadena aplicados
 function base(datos: Datos = {}) {
   const tablas: Record<string, Record<string, unknown>[]> = { gastos: datos.gastos ?? [], partes: datos.partes ?? [], pagos: datos.pagos ?? [], rendiciones: datos.rendiciones ?? [] }
   return baseFalsa((l: Llamada) => {
@@ -61,6 +61,8 @@ function base(datos: Datos = {}) {
       const [col, valor] = args as [string, unknown]
       if (metodo === 'eq') filas = filas.filter((f) => f[col] === valor)
       if (metodo === 'is') filas = filas.filter((f) => f[col] === valor)
+      if (metodo === 'gte') filas = filas.filter((f) => Date.parse(String(f[col])) >= Date.parse(String(valor)))
+      if (metodo === 'in') filas = filas.filter((f) => (valor as unknown[]).includes(f[col]))
     }
     return filas
   })
@@ -357,6 +359,62 @@ test('anotar_gasto: revisa la entrada antes de llamar a la base', async () => {
 test('anotar_gasto: los errores de la base llegan tal cual', async () => {
   const b = base({ rpc: { anotar_gasto: { error: { code: '22023', message: 'Quien pagó no está en el grupo.' } } } })
   await assert.rejects(correr('anotar_gasto', { titulo: 'Taxi', monto_usd: 10, entre: ['p-yo'] }, b), (e: { code?: string }) => e.code === '22023')
+})
+
+// El mismo «Uber al aeropuerto» de arriba, anotado por ti hace 2 minutos («ahora» son las 18:00 en UTC)
+const YA_ANOTADO: Datos = {
+  gastos: [gasto({ id: G2, titulo: 'Uber al aeropuerto', categoria: 'auto', monto: 10000, fecha: '2027-01-12', pagado_por: 'p-yo', creado_por: 'p-yo', creado_en: '2027-01-12T17:58:00.000000+00:00' })],
+  partes: [parte(G2, 'p-yo', 3334), parte(G2, 'p-diego', 3333), parte(G2, 'p-zeta', 3333)],
+  rpc: { anotar_gasto: ANOTADO },
+}
+
+test('anotar_gasto: si Claude lo repite, no queda dos veces; con otro_igual: true, sí', async () => {
+  const b = base(YA_ANOTADO)
+  const r = await correr('anotar_gasto', { titulo: 'Uber al aeropuerto', monto_usd: 100 }, b)
+  assert.equal(rpcs(b.llamadas).length, 0)
+  assert.deepEqual(tablas(b.llamadas, 'gastos')[0].pasos, [
+    ['select', ['*']],
+    ['eq', ['creado_por', 'p-yo']],
+    ['eq', ['monto', 10000]],
+    ['eq', ['fecha', '2027-01-12']],
+    ['is', ['borrado_en', null]],
+    ['gte', ['creado_en', '2027-01-12T17:50:00.000Z']],
+    ['order', ['creado_en', { ascending: false }]],
+  ])
+  assert.deepEqual(tablas(b.llamadas, 'partes')[0].pasos, [
+    ['select', ['*']],
+    ['in', ['gasto', [G2]]],
+  ])
+  assert.equal(r.listo, true)
+  assert.equal(r.ya_estaba, true)
+  assert.equal(r.gasto.id, G2)
+  assert.equal(r.gasto.monto_usd, 100)
+  assert.match(r.nota, /hace 2 minutos[\s\S]*otro_igual: true/)
+  sinPrivado(r)
+
+  const otra = base(YA_ANOTADO)
+  const r2 = await correr('anotar_gasto', { titulo: 'Uber al aeropuerto', monto_usd: 100, otro_igual: true }, otra)
+  assert.equal(rpcs(otra.llamadas).length, 1)
+  assert.equal(tablas(otra.llamadas, 'gastos').length, 0)
+  assert.equal(r2.gasto.id, G3)
+  assert.equal(r2.ya_estaba, undefined)
+})
+
+test('anotar_gasto: no lo frena uno igual de hace más de 10 minutos, eliminado, anotado por otro o con otras partes', async () => {
+  const [igual] = YA_ANOTADO.gastos ?? []
+  const casos: [string, Datos][] = [
+    ['de hace 11 minutos', { ...YA_ANOTADO, gastos: [{ ...igual, creado_en: '2027-01-12T17:49:00.000000+00:00' }] }],
+    ['eliminado', { ...YA_ANOTADO, gastos: [{ ...igual, borrado_en: '2027-01-12T17:59:00.000000+00:00' }] }],
+    ['anotado por Diego', { ...YA_ANOTADO, gastos: [{ ...igual, creado_por: 'p-diego' }] }],
+    ['con otras partes', { ...YA_ANOTADO, partes: [parte(G2, 'p-yo', 5000), parte(G2, 'p-diego', 5000)] }],
+  ]
+  for (const [caso, datos] of casos) {
+    const b = base(datos)
+    const r = await correr('anotar_gasto', { titulo: 'Uber al aeropuerto', monto_usd: 100 }, b)
+    assert.equal(rpcs(b.llamadas).length, 1, caso)
+    assert.equal(r.gasto.id, G3, caso)
+    assert.equal(r.ya_estaba, undefined, caso)
+  }
 })
 
 // ---------- Cambiar ----------
