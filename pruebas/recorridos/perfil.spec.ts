@@ -7,6 +7,8 @@ const p = es.perfil
 async function irAlPerfil(page: Page) {
   if (esCelular(page)) {
     await page.getByRole('navigation', { name: es.navegacion }).getByRole('link', { name: es.secciones.grupo }).click()
+    // Grupo carga aparte: mientras tanto se sigue viendo Hoy, que también tiene tu foto
+    await expect(page.getByRole('main').getByRole('heading', { name: es.grupo.titulo, level: 1 })).toBeVisible()
     await page.getByRole('main').getByRole('link', { name: p.titulo }).click()
   } else {
     await page.getByRole('navigation', { name: es.navegacion }).getByRole('link', { name: es.secciones.perfil }).click()
@@ -79,16 +81,18 @@ test.describe('Tu perfil', () => {
     test.skip(!esCelular(page), 'La barra de abajo y la entrada con la foto son del celular')
     const barra = page.getByRole('navigation', { name: es.navegacion })
     const principal = page.getByRole('main')
-    // Desde Grupo
+    // Desde Grupo. Hasta que Grupo se ve, sigue Hoy con tu foto, y tocarla ahí abre Tu perfil desde Hoy
     await abrir(page, LISTA)
     await barra.getByRole('link', { name: es.secciones.grupo }).click()
+    await expect(principal.getByRole('heading', { name: es.grupo.titulo, level: 1 })).toBeVisible()
     await principal.getByRole('link', { name: p.titulo }).click()
     await expect(principal.getByRole('heading', { name: p.titulo, level: 1 })).toBeVisible()
     await expect(barra.getByRole('link', { name: es.secciones.grupo })).not.toHaveAttribute('aria-current', 'page')
     await principal.getByRole('button', { name: es.secciones.grupo, exact: true }).click()
     await expect(principal.getByRole('heading', { name: es.grupo.titulo, level: 1 })).toBeVisible()
-    // Desde Hoy (navegación dentro de la app, para no perder la maqueta)
+    // Desde Hoy (navegación dentro de la app, para no perder la maqueta), ya a la vista
     await barra.getByRole('link', { name: es.secciones.hoy }).click()
+    await expect(principal.getByRole('heading', { name: es.hoy.titulo, level: 1 })).toBeVisible()
     await page.evaluate(() => {
       window.history.pushState({}, '', '/perfil')
       window.dispatchEvent(new PopStateEvent('popstate'))
