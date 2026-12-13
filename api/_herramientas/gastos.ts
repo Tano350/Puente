@@ -247,6 +247,51 @@ function clave(d: { titulo: string; categoria: string; monto: number; fecha: str
   return JSON.stringify([d.titulo, d.categoria, d.monto, d.fecha, d.pagado_por, d.division, partes])
 }
 
+// Un gasto igual a uno que anotaste hace poco no se anota otra vez. Si Claude repetía la llamada (se cortó la
+// respuesta, o se lo pidieron dos veces), quedaba dos veces y descuadraba los saldos de todos. «Igual» es todo lo que
+// compara clave(), en un gasto tuyo, sin eliminar, de los últimos minutos. Con otro_igual: true se anota de todos modos.
+const MINUTOS_REPETIDO = 10
+
+async function repetido(ctx: Contexto, yo: string, nuevo: Parameters<typeof clave>[0]): Promise<{ gasto: Gasto; partes: Parte[] } | undefined> {
+  const desde = new Date(ctx.ahora().getTime() - MINUTOS_REPETIDO * 60_000).toISOString()
+  const recientes = sinError(
+    await ctx.base
+      .from('gastos')
+      .select('*')
+      .eq('creado_por', yo)
+      .eq('monto', nuevo.monto)
+      .eq('fecha', nuevo.fecha)
+      .is('borrado_en', null)
+      .gte('creado_en', desde)
+      .order('creado_en', { ascending: false }),
+  )
+  if (recientes.length === 0) return undefined
+  const partes = sinError(await ctx.base.from('partes').select('*').in('gasto', recientes.map((g) => g.id)))
+  const buscada = clave(nuevo)
+  for (const g of recientes) {
+    const suyas = partes.filter((p) => p.gasto === g.id)
+    if (clave({ ...g, partes: suyas }) === buscada) return { gasto: g, partes: suyas }
+  }
+  return undefined
+}
+
+// Lo que se responde cuando ya estaba: ese gasto, hace cuánto se anotó y cómo anotar otro igual
+async function yaEstaba(ctx: Contexto, igual: { gasto: Gasto; partes: Parte[] }, yo: string) {
+  const { gasto, partes } = igual
+  const [rendiciones, quien] = await Promise.all([
+    ctx.base.from('rendiciones').select('gasto').eq('gasto', gasto.id).then(sinError),
+    nombrador(ctx, [gasto.pagado_por, gasto.creado_por, ...partes.map((p) => p.persona)]),
+  ])
+  const minutos = Math.max(0, Math.floor((ctx.ahora().getTime() - Date.parse(gasto.creado_en)) / 60_000))
+  const hace = minutos < 1 ? 'hace menos de un minuto' : minutos === 1 ? 'hace 1 minuto' : `hace ${minutos} minutos`
+  return {
+    listo: true,
+    ya_estaba: true,
+    gasto: ficha(gasto, partes, yo, rendiciones.length > 0, quien),
+    nota: `Este mismo gasto ya lo anotaste ${hace}, así que no se anotó otra vez. Si de verdad es otro igual, vuelve a llamar con otro_igual: true.`,
+  }
+}
+
 // Los saldos y las transferencias que faltan, como en Saldos (SaldosDatos.ts)
 async function cuentas(ctx: Contexto) {
   const [yo, personas, gastos, partes, pagos] = await Promise.all([
@@ -384,13 +429,15 @@ export const gastos = [
       'Anota un gasto del viaje en dólares, como «Nuevo gasto» en la app. Si la boleta está en pesos chilenos, conviértelo a dólares antes. ' +
       `División: ${DESCRIPCION_DIVISION} ` +
       'Si no mandas «entre» con iguales, se divide entre los que están en California ese día (como parte la app): mejor pregúntale a la persona entre quiénes. ' +
-      'Los id de las personas salen de ver_personas. No avisa a nadie. La boleta se agrega en la app.',
+      `Los id de las personas salen de ver_personas. Uno igual a otro que anotaste en los últimos ${MINUTOS_REPETIDO} minutos no se anota de nuevo (sale ya_estaba). ` +
+      'No avisa a nadie. La boleta se agrega en la app.',
     tipo: 'cambiar',
     entrada: {
       titulo: z.string().max(200).describe('Qué fue: «Uber al aeropuerto», «Cena en Palo Alto»'),
       monto_usd: z.number().describe('El total, en dólares (hasta dos decimales)'),
       fecha: z.string().optional().describe('Día del gasto en California, AAAA-MM-DD. Si no va, hoy.'),
       ...entradaReparto,
+      otro_igual: z.boolean().optional().describe('true solo si de verdad es otro gasto, igual a uno que anotaste hace pocos minutos'),
     },
     correr: async (args, ctx) => {
       const [yo, personas] = await Promise.all([ctx.yo(), ctx.personas()])
@@ -405,10 +452,14 @@ export const gastos = [
       // Puente anota en dólares: más de US$ 1.000 puede estar en pesos
       revisarMontoAlto(total, args.monto_confirmado)
       const categoria = args.categoria ?? categoriaDe(titulo)
-      // El id va desde aquí, como en la app: un reintento con el mismo id no lo duplica
-      const gasto = sinError(
-        await ctx.base.rpc('anotar_gasto', { id: crypto.randomUUID(), titulo, categoria, monto: total, fecha, pagado_por, division, partes }),
-      )
+      const nuevo = { titulo, categoria, monto: total, fecha, pagado_por, division, partes }
+      if (!args.otro_igual) {
+        const igual = await repetido(ctx, yo.id, nuevo)
+        if (igual) return yaEstaba(ctx, igual, yo.id)
+      }
+      // El id va desde aquí, como en la app (su cola sin señal reusa el mismo al reintentar). Cada llamada de Claude
+      // trae uno nuevo: lo que evita que quede dos veces es repetido()
+      const gasto = sinError(await ctx.base.rpc('anotar_gasto', { id: crypto.randomUUID(), ...nuevo }))
       const suyas = partes.map((p) => ({ gasto: gasto.id, ...p }))
       const quien = await nombrador(ctx, [gasto.pagado_por, gasto.creado_por, ...partes.map((p) => p.persona)])
       return { listo: true, gasto: ficha(gasto, suyas, yo.id, false, quien) }
