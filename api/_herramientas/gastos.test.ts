@@ -39,11 +39,14 @@ function gasto(cambios: Partial<Gasto>): Gasto {
     creado_en: '2027-01-11T20:00:00.123456+00:00',
     cambiado_en: '2027-01-11T20:00:00.123456+00:00',
     borrado_en: null,
+    pesos: null,
+    dolar: null,
+    dolar_a_mano: false,
     ...cambios,
   }
 }
 
-const parte = (gasto: string, persona: string, monto: number): Parte => ({ gasto, persona, monto })
+const parte = (gasto: string, persona: string, monto: number, pesos: number | null = null): Parte => ({ gasto, persona, monto, pesos })
 
 function pago(cambios: Partial<Pago>): Pago {
   return { id: 'pago-1', de: 'p-ana', a: 'p-diego', monto: 1000, marcado_por: 'p-ana', creado_en: '2027-01-12T10:00:00.654321+00:00', borrado_en: null, ...cambios }
@@ -503,6 +506,77 @@ test('cambiar_gasto: montos exactos tienen que sumar el total nuevo', async () =
     { persona: 'p-yo', monto: 1500 },
     { persona: 'p-diego', monto: 4500 },
   ])
+})
+
+// Un Airbnb anotado en la app en pesos: $ 300.000 a un dólar de $ 950,00 son US$ 315,79
+const EN_PESOS = { pesos: 300_000, dolar: 950, dolar_a_mano: false }
+const AIRBNB: Datos = {
+  gastos: [gasto({ titulo: 'Airbnb', categoria: 'alojamiento', monto: 31579, pagado_por: 'p-yo', creado_por: 'p-yo', ...EN_PESOS })],
+  partes: [parte(G1, 'p-yo', 15790), parte(G1, 'p-diego', 15789)],
+  rpc: { cambiar_gasto: gasto({ titulo: 'Airbnb en SF', categoria: 'alojamiento', monto: 31579, pagado_por: 'p-yo', creado_por: 'p-yo', ...EN_PESOS }) },
+}
+
+test('ver_gastos y cambiar_gasto: un gasto en pesos muestra sus pesos y su dólar', async () => {
+  const r = await correr('ver_gastos', {}, base(AIRBNB))
+  const [g] = r.gastos
+  assert.equal(g.monto_usd, 315.79)
+  assert.equal(g.monto_clp, 300000)
+  assert.equal(g.dolar_clp, 950)
+  assert.equal(g.dolar_a_mano, false)
+  // Uno en dólares no trae nada de pesos
+  const [cena] = (await correr('ver_gastos', {}, base(CENA))).gastos
+  assert.equal('monto_clp' in cena, false)
+})
+
+test('cambiar_gasto: en uno en pesos, cambiar otra cosa conserva los pesos y el dólar', async () => {
+  const b = base(AIRBNB)
+  const r = await correr('cambiar_gasto', { gasto: G1, titulo: 'Airbnb en SF' }, b)
+  const args = rpcs(b.llamadas)[0].args as Record<string, unknown>
+  assert.equal(args.pesos, 300000)
+  assert.equal(args.dolar, 950)
+  assert.equal(args.dolar_a_mano, false)
+  assert.deepEqual(args.partes, [
+    { persona: 'p-yo', monto: 15790 },
+    { persona: 'p-diego', monto: 15789 },
+  ])
+  assert.equal(r.gasto.monto_clp, 300000)
+  assert.equal(r.nota, undefined)
+})
+
+test('cambiar_gasto: en montos exactos en pesos, cada parte conserva sus pesos si no cambia', async () => {
+  const exactos: Datos = {
+    ...AIRBNB,
+    gastos: [gasto({ titulo: 'Airbnb', categoria: 'alojamiento', monto: 31579, division: 'exactos', pagado_por: 'p-yo', creado_por: 'p-yo', ...EN_PESOS })],
+    partes: [parte(G1, 'p-yo', 21053, 200_000), parte(G1, 'p-diego', 10526, 100_000)],
+  }
+  const b = base(exactos)
+  await correr('cambiar_gasto', { gasto: G1, titulo: 'Airbnb en SF' }, b)
+  const args = rpcs(b.llamadas)[0].args as Record<string, unknown>
+  assert.equal(args.pesos, 300000)
+  assert.deepEqual(args.partes, [
+    { persona: 'p-yo', monto: 21053, pesos: 200000 },
+    { persona: 'p-diego', monto: 10526, pesos: 100000 },
+  ])
+  // Con otras partes ya no se saben sus pesos: queda en dólares
+  const otras = base(exactos)
+  const r = await correr('cambiar_gasto', { gasto: G1, partes: [{ persona: 'p-yo', monto_usd: 157.9 }, { persona: 'p-diego', monto_usd: 157.89 }] }, otras)
+  const sin = rpcs(otras.llamadas)[0].args as Record<string, unknown>
+  assert.equal('pesos' in sin, false)
+  assert.deepEqual(sin.partes, [
+    { persona: 'p-yo', monto: 15790 },
+    { persona: 'p-diego', monto: 15789 },
+  ])
+  assert.match(r.nota, /queda solo en dólares/)
+})
+
+test('cambiar_gasto: si cambia el monto, el gasto en pesos queda solo en dólares y lo dice', async () => {
+  const b = base(AIRBNB)
+  const r = await correr('cambiar_gasto', { gasto: G1, monto_usd: 320 }, b)
+  const args = rpcs(b.llamadas)[0].args as Record<string, unknown>
+  assert.equal(args.monto, 32000)
+  assert.equal('pesos' in args, false)
+  assert.equal('dolar' in args, false)
+  assert.match(r.nota, /pesos chilenos[\s\S]*solo en dólares/)
 })
 
 test('cambiar_gasto: un gasto que no está, o eliminado, no se cambia', async () => {

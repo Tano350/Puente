@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
+import { ConPastilla } from '../../componentes/ConPastilla.tsx'
 import { BotonBorde, BotonPrincipal, Hoja, TituloHoja } from '../../componentes/Controles.tsx'
 import { Icono } from '../../componentes/Icono.tsx'
 import { PanelEncima, PantallaConPie } from '../../componentes/Paneles.tsx'
@@ -10,13 +11,18 @@ import {
   anotarGasto,
   cambiarGasto,
   categoriaDe,
+  cifraPesos,
   partesDe,
   plata,
   prepararBoleta,
   quitarBoleta,
+  repartirIguales,
+  signoPesos,
   subirBoleta,
+  useDolarDelDia,
   useGastos,
   usePartes,
+  valorDolar,
   type DatosGasto,
   type Division,
   type Gasto,
@@ -33,6 +39,7 @@ import {
   cuentaDe,
   datosDe,
   datosGuardados,
+  enOtraMoneda,
   hayErrores,
   mismosDatos,
   nombresCortos,
@@ -43,7 +50,9 @@ import {
   validar,
   type Borrador,
   type Errores,
+  type Moneda,
 } from './AnotarBorrador.ts'
+import { AnotarDolar } from './AnotarDolar.tsx'
 import { AnotarCategoria, AnotarDivision, AnotarQuienPago } from './AnotarElegir.tsx'
 import { AnotarEntreQuienes } from './AnotarEntreQuienes.tsx'
 import { AnotarFechaFoto, type Boleta } from './AnotarFechaFoto.tsx'
@@ -55,6 +64,7 @@ type Props = { computador: boolean; gasto?: Gasto; onCerrar: () => void; onListo
 
 // Las tres formas de dividir, en el orden de la hoja
 const DIVISIONES = ['iguales', 'exactos', 'solo'] as const satisfies readonly Division[]
+const MONEDAS = ['dolares', 'pesos'] as const satisfies readonly Moneda[]
 
 // "Nuevo gasto" y, con "gasto", "Editar gasto". En el celular tapa todo, también la barra de secciones;
 // en el computador es el panel encima de la lista. Al terminar llama a onListo; cancelar, a onCerrar.
@@ -84,25 +94,29 @@ function Formulario({ computador, gasto, onCerrar, onListo, yo, personas, partes
   const [boleta, setBoleta] = useState<Boleta>(gasto?.boleta ? { tipo: 'guardada', ruta: gasto.boleta } : { tipo: 'nada' })
   const [preparando, setPreparando] = useState(false)
   const [fotoMala, setFotoMala] = useState(false)
-  const [eligiendo, setEligiendo] = useState<'pago' | 'categoria' | 'division' | null>(null)
+  const [eligiendo, setEligiendo] = useState<'pago' | 'categoria' | 'division' | 'dolar' | null>(null)
   const [guardando, setGuardando] = useState(false)
   const [fallo, setFallo] = useState<'gasto' | 'foto' | null>(null)
   // Para no anotarlo dos veces si tocan el botón seguido, antes de que se vea "ocupado"
   const enviando = useRef(false)
   // Lo que ya quedó guardado en esta pantalla: si la foto no sube, reintentar no anota el gasto otra vez
   const guardado = useRef<{ gasto: Gasto; datos: DatosGasto } | null>(null)
-  // "¿Lo escribiste en pesos?": se pregunta antes de anotar un monto de más de US$ 1.000. El foco entra a la pregunta.
+  // "¿Lo escribiste en pesos?": se pregunta antes de anotar en dólares un monto de más de US$ 1.000. El foco entra a la
+  // pregunta.
   const [enPesos, setEnPesos] = useState(false)
   const idPregunta = useId()
   const pregunta = useRef<HTMLDivElement>(null)
-  const botonCorregir = useRef<HTMLButtonElement>(null)
+  const botonPesos = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (!enPesos) return
-    if (computador) botonCorregir.current?.focus({ preventScroll: true })
+    if (computador) botonPesos.current?.focus({ preventScroll: true })
     else pregunta.current?.focus({ preventScroll: true })
   }, [enPesos, computador])
 
-  const cuenta = cuentaDe(borrador, gente.map((p) => p.id), yo.id, antes)
+  // En pesos: el dólar del día del gasto (se pide solo entonces)
+  const pesos = borrador.moneda === 'pesos'
+  const { dolar: delDia, buscando } = useDolarDelDia(borrador.fecha, pesos)
+  const cuenta = cuentaDe(borrador, gente.map((p) => p.id), yo.id, antes, delDia)
   const ultimo = !gasto && gastos && todasLasPartes ? ultimoGrupo(gastos, todasLasPartes, yo.id, gente.map((p) => p.id)) : null
   const solo = borrador.division === 'solo'
   // "Solo mío" es de quien lo anota: al editar el de otra persona no se ofrece
@@ -122,28 +136,52 @@ function Formulario({ computador, gasto, onCerrar, onListo, yo, personas, partes
       return nuevo
     })
     if (soloFormato) return
-    // Con otro monto, la pregunta de los pesos ya no corresponde
-    if ('monto' in cambios) setEnPesos(false)
+    // Con otro monto u otra moneda, la pregunta de los pesos ya no corresponde
+    const moneda = 'moneda' in cambios
+    if ('monto' in cambios || moneda) setEnPesos(false)
     // Lo que se corrige deja de marcarse
     const eligen = 'elegidos' in cambios || ('fecha' in cambios && !borrador.elegidosFijos)
-    const reparte = 'exactos' in cambios || eligen || 'division' in cambios
+    const reparte = 'exactos' in cambios || eligen || 'division' in cambios || moneda
     setErrores((e) => ({
       titulo: 'titulo' in cambios ? undefined : e.titulo,
-      monto: 'monto' in cambios ? undefined : e.monto,
+      monto: 'monto' in cambios || moneda ? undefined : e.monto,
+      dolar: 'dolarAMano' in cambios || 'dolarGuardado' in cambios || 'fecha' in cambios || moneda ? undefined : e.dolar,
       personas: eligen || 'division' in cambios ? undefined : e.personas,
       partes: reparte ? undefined : e.partes,
       cuadra: reparte || 'monto' in cambios ? false : e.cuadra,
     }))
   }
 
+  // Dólares o pesos: el número queda (se corrige la moneda, no el monto), también en los montos exactos
+  const cambiarMoneda = (moneda: Moneda) => {
+    if (moneda === borrador.moneda) return
+    const exactos = Object.entries(borrador.exactos)
+    cambiar({ moneda, monto: enOtraMoneda(borrador.monto, moneda), ...(exactos.length ? { exactos: Object.fromEntries(exactos.map(([id, texto]) => [id, enOtraMoneda(texto, moneda)])) } : {}) })
+  }
+
   const dividir = (division: Division) => {
     setEligiendo(null)
     if (division === borrador.division) return
-    // Al pasar a montos exactos sin ninguno escrito, cada uno parte con su parte igual
+    // Al pasar a montos exactos sin ninguno escrito, cada uno parte con su parte igual (en la moneda en que se escribe)
     const escritos = cuenta.marcados.some((id) => borrador.exactos[id]?.trim())
-    if (division === 'exactos' && cuenta.total && !escritos) {
-      cambiar({ division, exactos: { ...borrador.exactos, ...Object.fromEntries(cuenta.partes.map((p) => [p.persona, sinMoneda(p.monto)])) } })
+    if (division === 'exactos' && (pesos ? cuenta.pesos : cuenta.total) && !escritos) {
+      const iguales = pesos
+        ? repartirIguales(cuenta.pesos ?? 0, cuenta.partes.map((p) => p.persona)).map((p) => [p.persona, cifraPesos(p.monto)])
+        : cuenta.partes.map((p) => [p.persona, sinMoneda(p.monto)])
+      cambiar({ division, exactos: { ...borrador.exactos, ...Object.fromEntries(iguales) } })
     } else cambiar({ division })
+  }
+
+  // El dólar escrito en la hoja: si es el que ya se usaba, nada cambia; si es el del día, deja de ser "a mano"
+  const ponerDolar = (centavos: number) => {
+    setEligiendo(null)
+    if (borrador.dolarAMano === null && centavos === cuenta.dolar) return
+    if (delDia && centavos === delDia.centavos) cambiar({ dolarAMano: null, dolarGuardado: null })
+    else cambiar({ dolarAMano: centavos })
+  }
+  const usarDelDia = () => {
+    setEligiendo(null)
+    cambiar({ dolarAMano: null, dolarGuardado: null })
   }
 
   // La foto se achica al elegirla, para mostrarla y subirla después de anotar
@@ -160,7 +198,17 @@ function Formulario({ computador, gasto, onCerrar, onListo, yo, personas, partes
   }
 
   const enfocar = (e: Errores) => {
-    const campo = e.titulo ? 'anotar-titulo' : e.monto ? 'anotar-monto' : e.partes?.length ? `anotar-parte-${e.partes[0]}` : e.cuadra ? `anotar-parte-${cuenta.marcados[0]}` : null
+    const campo = e.titulo
+      ? 'anotar-titulo'
+      : e.monto
+        ? 'anotar-monto'
+        : e.dolar
+          ? 'anotar-dolar'
+          : e.partes?.length
+            ? `anotar-parte-${e.partes[0]}`
+            : e.cuadra
+              ? `anotar-parte-${cuenta.marcados[0]}`
+              : null
     if (campo) document.getElementById(campo)?.focus()
     else if (e.personas) document.querySelector<HTMLElement>('#anotar-entre input[type="checkbox"]')?.focus()
   }
@@ -179,8 +227,8 @@ function Formulario({ computador, gasto, onCerrar, onListo, yo, personas, partes
     const cambiaFoto = boleta.tipo === 'nueva' || (boleta.tipo === 'nada' && Boolean(base?.gasto.boleta))
     // Al editar sin cambiar nada, solo se vuelve
     if (base && !guardado.current && !cambiaFoto && mismosDatos(datos, base.datos)) return onCerrar()
-    // Puente anota en dólares: un monto de más de US$ 1.000 puede estar en pesos (no se pregunta si ya era ese)
-    if (!montoVisto && preguntarMonto(datos.monto, base?.datos.monto)) return setEnPesos(true)
+    // En dólares, un monto de más de US$ 1.000 puede estar en pesos (no se pregunta si ya era ese)
+    if (!montoVisto && !pesos && preguntarMonto(datos.monto, base?.datos.monto)) return setEnPesos(true)
     setEnPesos(false)
     enviando.current = true
     setGuardando(true)
@@ -219,6 +267,15 @@ function Formulario({ computador, gasto, onCerrar, onListo, yo, personas, partes
     if (!(campo instanceof HTMLInputElement)) return
     campo.focus()
     campo.setSelectionRange(0, campo.value.length)
+  }
+  // "Es en pesos" pasa el monto a pesos y cierra la pregunta: se ve cuánto queda en dólares antes de anotar. El foco va a
+  // "Pesos", que ya está elegido.
+  const esEnPesos = () => {
+    flushSync(() => {
+      setEnPesos(false)
+      cambiarMoneda('pesos')
+    })
+    document.getElementById('anotar-moneda-pesos')?.focus()
   }
   const explicaPesos = t.enDolares(plata(cuenta.total ?? 0))
 
@@ -262,6 +319,25 @@ function Formulario({ computador, gasto, onCerrar, onListo, yo, personas, partes
     <AnotarDivision computador={computador} abierto={eligiendo === 'division'} divisiones={divisiones} elegida={borrador.division} onElegir={dividir} onCerrar={() => setEligiendo(null)} />
   )
 
+  const elegirDolar = (
+    <AnotarDolar
+      computador={computador}
+      abierto={eligiendo === 'dolar'}
+      enUso={cuenta.dolar}
+      aMano={borrador.dolarAMano !== null}
+      delDia={delDia}
+      buscando={buscando}
+      onListo={ponerDolar}
+      onDelDia={usarDelDia}
+      onCerrar={() => setEligiendo(null)}
+    />
+  )
+  // Qué dólar se usa, junto al botón que abre la hoja
+  const tipoDolar = cuenta.dolar === null ? (buscando ? t.buscandoDolar : t.sinDolar) : borrador.dolarAMano !== null ? t.dolarAMano : t.dolarDelDia
+  // En pesos, el monto también se lee en dólares
+  const conDolares = pesos && cuenta.dolar !== null
+  const describeMonto = [errores.monto ? 'anotar-monto-error' : null, conDolares ? 'anotar-en-dolares' : null].filter(Boolean).join(' ')
+
   const formulario = (
     <div className={estilos.formulario} data-computador={computador}>
       <div className={estilos.queFue}>
@@ -297,29 +373,66 @@ function Formulario({ computador, gasto, onCerrar, onListo, yo, personas, partes
       </div>
       {error('anotar-titulo-error', errores.titulo, true)}
 
+      <ConPastilla role="group" aria-label={t.moneda} className={estilos.monedas}>
+        {MONEDAS.map((m) => (
+          <button key={m} id={`anotar-moneda-${m}`} type="button" aria-pressed={borrador.moneda === m} onClick={() => cambiarMoneda(m)}>
+            {t.monedas[m]}
+          </button>
+        ))}
+      </ConPastilla>
+
       <div className={estilos.monto}>
         <span className={estilos.moneda} aria-hidden="true">
-          US$
+          {pesos ? signoPesos() : 'US$'}
         </span>
         <input
           id="anotar-monto"
           className={estilos.montoCampo}
           value={borrador.monto}
-          placeholder={t.cero}
-          aria-label={t.monto}
+          placeholder={pesos ? t.ceroPesos : t.cero}
+          aria-label={pesos ? t.montoPesos : t.monto}
           aria-invalid={Boolean(errores.monto)}
-          aria-describedby={errores.monto ? 'anotar-monto-error' : undefined}
-          inputMode="decimal"
+          aria-describedby={describeMonto || undefined}
+          inputMode={pesos ? 'numeric' : 'decimal'}
           autoComplete="off"
           maxLength={13}
           onChange={(e) => cambiar({ monto: soloMonto(e.target.value) })}
           onBlur={(e) => {
-            const ordenado = ordenarMonto(e.target.value)
+            const ordenado = ordenarMonto(e.target.value, borrador.moneda)
             if (ordenado !== e.target.value) cambiar({ monto: ordenado }, true)
           }}
         />
       </div>
       {error('anotar-monto-error', errores.monto, !computador)}
+
+      {/* En pesos: cuánto es en dólares y con qué dólar; tocar el dólar abre la hoja para escribirlo a mano */}
+      {pesos && (
+        <div className={estilos.enPesos}>
+          {conDolares && (
+            <div id="anotar-en-dolares" className={estilos.enDolares} data-vacio={cuenta.total === null}>
+              {plata(cuenta.total ?? 0)}
+            </div>
+          )}
+          <div className={estilos.dolar}>
+            <span id="anotar-dolar-tipo">{tipoDolar}</span>
+            <button
+              id="anotar-dolar"
+              type="button"
+              className={estilos.dolarBoton}
+              aria-labelledby="anotar-dolar-tipo anotar-dolar"
+              aria-haspopup="dialog"
+              aria-expanded={eligiendo === 'dolar'}
+              aria-describedby={errores.dolar && cuenta.dolar === null ? 'anotar-dolar-error' : undefined}
+              onClick={() => setEligiendo(eligiendo === 'dolar' ? null : 'dolar')}
+            >
+              {cuenta.dolar !== null ? valorDolar(cuenta.dolar) : t.escribirlo}
+            </button>
+            {computador && elegirDolar}
+          </div>
+          {/* Si llega el dólar del día, el error ya no corresponde */}
+          {error('anotar-dolar-error', cuenta.dolar === null ? errores.dolar : undefined, false)}
+        </div>
+      )}
 
       <div className={estilos.frase}>
         {t.pagadoPor}{' '}
@@ -404,11 +517,14 @@ function Formulario({ computador, gasto, onCerrar, onListo, yo, personas, partes
           {explicaPesos}
         </p>
         <div className={estilos.preguntaBotones}>
-          <button ref={botonCorregir} type="button" className={estilos.si} onClick={corregirMonto}>
-            {t.corregirMonto}
+          <button ref={botonPesos} type="button" className={estilos.si} onClick={esEnPesos}>
+            {t.esEnPesos}
           </button>
           <button type="button" className={estilos.no} onClick={() => void guardar(true)}>
             {t.estaEnDolares}
+          </button>
+          <button type="button" className={estilos.no} onClick={corregirMonto}>
+            {t.corregirMonto}
           </button>
         </div>
       </div>
@@ -462,13 +578,15 @@ function Formulario({ computador, gasto, onCerrar, onListo, yo, personas, partes
       {elegirPago}
       {elegirDivision}
       {elegirCategoria}
+      {elegirDolar}
       <Hoja abierta={enPesos} etiqueta={t.enPesos} alerta onCerrar={() => setEnPesos(false)}>
         <div ref={pregunta} tabIndex={-1} className={estilos.hojaPregunta}>
           <TituloHoja>{t.enPesos}</TituloHoja>
           <p className={estilos.explica}>{explicaPesos}</p>
           <div className={estilos.hojaBotones}>
-            <BotonPrincipal onClick={corregirMonto}>{t.corregirMonto}</BotonPrincipal>
+            <BotonPrincipal onClick={esEnPesos}>{t.esEnPesos}</BotonPrincipal>
             <BotonBorde onClick={() => void guardar(true)}>{t.estaEnDolares}</BotonBorde>
+            <BotonBorde onClick={corregirMonto}>{t.corregirMonto}</BotonBorde>
           </div>
         </div>
       </Hoja>

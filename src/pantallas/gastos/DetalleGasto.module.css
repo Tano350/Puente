@@ -106,6 +106,16 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Los pesos y el dólar de un gasto anotado en pesos */
+.enPesos {
+  display: block;
+  margin-top: 2px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--sec);
+  font-variant-numeric: tabular-nums;
+}
+
 /* Lo que es para ti, en color: a favor si prestaste, en contra si te prestaron */
 .resumen {
   display: flex;

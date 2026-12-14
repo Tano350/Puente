@@ -892,6 +892,23 @@ export const es = {
       queFue: 'Qué fue',
       monto: 'Monto en dólares',
       cero: '0,00',
+      // Dólares o pesos, arriba del monto. En pesos, abajo va el monto en dólares y el dólar con que se pasa.
+      moneda: 'Moneda',
+      monedas: { dolares: 'Dólares', pesos: 'Pesos' },
+      montoPesos: 'Monto en pesos',
+      ceroPesos: '0',
+      dolarDelDia: 'Dólar del día',
+      dolarAMano: 'Dólar a mano',
+      buscandoDolar: 'Buscando el dólar del día…',
+      sinDolar: 'No se pudo traer el dólar del día',
+      escribirlo: 'Escribirlo',
+      // La hoja para escribir el dólar a mano
+      valorDolar: 'Valor del dólar',
+      dolarEnPesos: 'Valor del dólar en pesos',
+      dolarDe: (dia: string, valor: string) => `Dólar del ${dia}: ${valor}`,
+      usarDelDia: 'Usar el del día',
+      listo: 'Listo',
+      dolarRaro: 'Escribe el dólar como 1.029,09.',
       categoria: 'Categoría',
       cambiarCategoria: (categoria: string) => `Categoría: ${categoria}`,
       seSube: 'Se sube cuando tengas señal.',
@@ -929,10 +946,14 @@ export const es = {
       faltaQue: 'Escribe qué fue.',
       faltaMonto: 'Escribe el monto.',
       montoRaro: 'Escribe el monto como 38,40.',
+      pesosRaro: 'Escribe los pesos como 45.000.',
+      muyPoco: 'Es menos de un centavo de dólar.',
+      faltaDolar: 'Falta el valor del dólar.',
       faltaPersona: 'Elige al menos una persona.',
-      // Antes de anotar más de US$ 1.000: el monto puede estar en pesos
+      // Antes de anotar más de US$ 1.000 en dólares: el monto puede estar en pesos
       enPesos: '¿Lo escribiste en pesos?',
-      enDolares: (monto: string) => `Puente anota en dólares: serían ${monto}.`,
+      enDolares: (monto: string) => `En dólares serían ${monto}.`,
+      esEnPesos: 'Es en pesos',
       corregirMonto: 'Corregir monto',
       estaEnDolares: 'Está en dólares',
       // El gasto quedó, pero la foto no se subió (o no se quitó)
@@ -945,6 +966,8 @@ export const es = {
       tePrestaron: (monto: string) => `Te prestaron ${monto}`,
       soloTuyo: 'Solo tuyo',
       noParticipas: 'No participas',
+      // Bajo el monto, si se anotó en pesos
+      enPesos: (pesos: string, dolar: string, aMano: boolean) => `${pesos} · Dólar ${aMano ? 'a mano' : 'del día'}: ${dolar}`,
       // Quién pagó (el monto va aparte, más marcado) y entre quiénes
       pagaste: 'Pagaste',
       pago: (nombre: string) => `${nombre} pagó`,

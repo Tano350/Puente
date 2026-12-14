@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { cambiarIdioma } from './idioma.ts'
-import { aCentavos, plata } from './plata.ts'
+import { aCentavos, aPesos, cifraDolar, cifraPesos, plata, plataPesos, valorDolar } from './plata.ts'
 
 test('plata en español y en inglés', () => {
   cambiarIdioma('es')
@@ -47,4 +47,37 @@ test('se lee igual en los dos idiomas', () => {
     assert.equal(aCentavos('84.50'), 8450)
   }
   cambiarIdioma('es')
+})
+
+test('pesos y dólar en pesos, en español y en inglés', () => {
+  cambiarIdioma('es')
+  assert.equal(plataPesos(3_482_615), '$ 3.482.615')
+  assert.equal(plataPesos(800), '$ 800')
+  assert.equal(cifraPesos(45_000), '45.000')
+  assert.equal(valorDolar(102_909), '$ 1.029,09')
+  assert.equal(valorDolar(100_000), '$ 1.000,00')
+  assert.equal(cifraDolar(94_005), '940,05')
+  cambiarIdioma('en')
+  assert.equal(plataPesos(3_482_615), 'CLP 3,482,615')
+  assert.equal(cifraPesos(45_000), '45,000')
+  assert.equal(valorDolar(102_909), 'CLP 1,029.09')
+  assert.equal(cifraDolar(94_005), '940.05')
+  cambiarIdioma('es')
+})
+
+test('pesos escritos de distintas formas, sin decimales', () => {
+  const casos: [string, number | null][] = [
+    ['45000', 45_000],
+    ['45.000', 45_000],
+    ['45,000', 45_000],
+    ['3.482.615', 3_482_615],
+    ['3.482.615,00', 3_482_615],
+    ['$ 12.990', 12_990],
+    ['CLP 12,990', 12_990],
+    ['84,5', null],
+    ['1.029,09', null],
+    ['', null],
+    ['abc', null],
+  ]
+  for (const [texto, esperado] of casos) assert.equal(aPesos(texto), esperado, `"${texto}"`)
 })
