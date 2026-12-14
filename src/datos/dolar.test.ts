@@ -1,7 +1,7 @@
 // Pruebas del dólar en pesos: node --test src/datos/dolar.test.ts
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { aDolares, dolarDelDia, dolarRazonable, leerSerie, repartirEnDolares } from './dolar.ts'
+import { aDolares, dolarDelAñoAnterior, dolarDelDia, dolarRazonable, leerSerie, pedirAñoAnterior, repartirEnDolares } from './dolar.ts'
 
 // Un pedazo de lo que entrega mindicador.cl, en el orden en que viene (el lunes 14 ya está publicado el viernes)
 const RESPUESTA = {
@@ -24,16 +24,18 @@ test('lee la serie de mindicador.cl: el día y el valor en centavos de peso, del
   ])
 })
 
-test('lo que no se entiende se salta, y una respuesta rara da una serie vacía', () => {
+test('lo que no se entiende se salta, y una respuesta sin serie da null', () => {
   assert.deepEqual(leerSerie({ serie: [{ fecha: 'ayer', valor: 1 }, { fecha: '2026-12-11T03:00:00.000Z', valor: '1029' }, { fecha: '2026-12-10T03:00:00.000Z', valor: 0 }, null] }), [])
   assert.deepEqual(leerSerie({ serie: [] }), [])
-  assert.deepEqual(leerSerie(null), [])
-  assert.deepEqual(leerSerie('error'), [])
-  assert.deepEqual(leerSerie({ mensaje: 'caído' }), [])
+  // mindicador.cl a veces responde 200 con un error adentro: no es una serie vacía
+  assert.equal(leerSerie({ error: '500 Internal Server Error', message: 'cursor id 1 not found', description: null }), null)
+  assert.equal(leerSerie(null), null)
+  assert.equal(leerSerie('error'), null)
+  assert.equal(leerSerie({ mensaje: 'caído' }), null)
 })
 
 test('el dólar del día: el de ese día y, si no tiene, el del último día hábil anterior', () => {
-  const serie = leerSerie(RESPUESTA)
+  const serie = leerSerie(RESPUESTA) ?? []
   assert.deepEqual(dolarDelDia(serie, '2026-12-11'), { fecha: '2026-12-11', centavos: 102909 })
   // Sábado y domingo: el del viernes, no el del lunes que ya se publicó
   assert.deepEqual(dolarDelDia(serie, '2026-12-12'), { fecha: '2026-12-11', centavos: 102909 })
@@ -42,6 +44,28 @@ test('el dólar del día: el de ese día y, si no tiene, el del último día há
   // Antes de todo lo que hay, no hay dólar
   assert.equal(dolarDelDia(serie, '2026-01-02'), null)
   assert.equal(dolarDelDia([], '2026-12-11'), null)
+})
+
+test('a comienzos de año sirve el último dólar del año anterior; más adelante, no', () => {
+  // El último dólar de 2026: el del miércoles 30 de diciembre
+  const fin2026 = [
+    { fecha: '2026-12-30', centavos: 94_010 },
+    { fecha: '2026-12-29', centavos: 93_980 },
+  ]
+  const del30 = { fecha: '2026-12-30', centavos: 94_010 }
+  assert.deepEqual(dolarDelAñoAnterior(fin2026, '2027-01-01'), del30)
+  assert.deepEqual(dolarDelAñoAnterior(fin2026, '2027-01-04'), del30)
+  // Una semana después todavía sirve; al octavo día, ya no
+  assert.deepEqual(dolarDelAñoAnterior(fin2026, '2027-01-06'), del30)
+  assert.equal(dolarDelAñoAnterior(fin2026, '2027-01-07'), null)
+  // Si no se pudo traer 2027, un gasto de diciembre no toma el dólar de hace casi un año
+  assert.equal(dolarDelAñoAnterior(fin2026, '2027-12-10'), null)
+  assert.equal(dolarDelAñoAnterior([], '2027-01-02'), null)
+  // La serie del año anterior se pide solo en los primeros días de enero
+  assert.equal(pedirAñoAnterior('2027-01-01'), true)
+  assert.equal(pedirAñoAnterior('2027-01-07'), true)
+  assert.equal(pedirAñoAnterior('2027-01-08'), false)
+  assert.equal(pedirAñoAnterior('2026-12-10'), false)
 })
 
 test('pesos a dólares, al centavo más cercano', () => {

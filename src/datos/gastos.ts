@@ -5,7 +5,7 @@ import type { Json, Tables } from './base.ts'
 import { consultas } from './consultas.ts'
 import { leerFoto } from './fotos.ts'
 import { plano } from './grupo.ts'
-import { dolarDelDia, leerSerie, type ValorDelDolar } from './dolar.ts'
+import { dolarDelAñoAnterior, dolarDelDia, leerSerie, pedirAñoAnterior, type ValorDelDolar } from './dolar.ts'
 import { conBoleta, conGasto, conPartes, conRendicion, ordenDeGastos } from './enEspera.ts'
 import { boletaDeMaqueta, cambiarGastosDeMaqueta, dolarDeMaqueta, gastosDeMaqueta, modoMaqueta, personaDeMaqueta } from './maqueta.ts'
 import { esYaMarcado, vistoHasta } from './pagos.ts'
@@ -142,8 +142,9 @@ function useSerieDelDolar(año: number, pedir: boolean) {
   return useQuery({
     queryKey: ['dolar', año],
     enabled: pedir,
-    // Cada día hábil suma un valor
-    staleTime: 6 * 60 * 60_000,
+    // Cada día hábil suma un valor. Una serie vacía (a comienzos de año, o la que quedó guardada de una respuesta con
+    // error) se vuelve a pedir cada vez
+    staleTime: (consulta) => (consulta.state.data?.length ? 6 * 60 * 60_000 : 0),
     queryFn: async (): Promise<ValorDelDolar[]> => {
       if (import.meta.env.DEV && modoMaqueta) return dolarDeMaqueta(año)
       // Con mala señal no se espera para siempre: se puede escribir a mano
@@ -152,7 +153,10 @@ function useSerieDelDolar(año: number, pedir: boolean) {
       try {
         const respuesta = await fetch(`https://mindicador.cl/api/dolar/${año}`, { signal: control.signal })
         if (!respuesta.ok) throw new Error(`mindicador.cl respondió ${respuesta.status}`)
-        return leerSerie(await respuesta.json())
+        // Un error con 200 no se guarda como si fuera la serie, ni borra la que ya había
+        const serie = leerSerie(await respuesta.json())
+        if (!serie) throw new Error('mindicador.cl no trajo la serie del dólar')
+        return serie
       } finally {
         window.clearTimeout(reloj)
       }
@@ -160,17 +164,17 @@ function useSerieDelDolar(año: number, pedir: boolean) {
   })
 }
 
-// El dólar para la fecha de un gasto: el de ese día o el del último día hábil antes. A comienzos de año (o si la serie
-// del año todavía no está) se busca en la del año anterior. Solo se pide con "pedir" (un gasto en pesos); "buscando":
-// todavía no hay con qué responder.
+// El dólar para la fecha de un gasto: el de ese día o el del último día hábil antes. A comienzos de año, mientras no hay
+// dólar del año nuevo, sirve el de fin del anterior (solo de una semana antes o menos). Solo se pide con "pedir" (un
+// gasto en pesos); "buscando": todavía no hay con qué responder.
 export function useDolarDelDia(fecha: string, pedir: boolean): { dolar: ValorDelDolar | null; buscando: boolean } {
   const valida = /^\d{4}-\d{2}-\d{2}$/.test(fecha)
   const año = valida ? Number(fecha.slice(0, 4)) : 0
   const este = useSerieDelDolar(año, valida && pedir)
   const deEste = este.data ? dolarDelDia(este.data, fecha) : null
   const trayendo = (consulta: { isPending: boolean; fetchStatus: string }) => consulta.isPending && consulta.fetchStatus === 'fetching'
-  const anterior = useSerieDelDolar(año - 1, valida && pedir && !deEste && !trayendo(este))
-  const deAnterior = !deEste && anterior.data ? dolarDelDia(anterior.data, fecha) : null
+  const anterior = useSerieDelDolar(año - 1, valida && pedir && !deEste && !trayendo(este) && pedirAñoAnterior(fecha))
+  const deAnterior = !deEste && anterior.data ? dolarDelAñoAnterior(anterior.data, fecha) : null
   return { dolar: deEste ?? deAnterior, buscando: valida && pedir && !deEste && (trayendo(este) || trayendo(anterior)) }
 }
 

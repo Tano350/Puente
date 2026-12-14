@@ -586,4 +586,19 @@ test.describe('Gastos', () => {
     await p.getByRole('button', { name: an.anotar }).click()
     await expect(page.getByRole('status').filter({ hasText: g.lista.anotaste('Pasaje en pesos') })).toBeVisible()
   })
+
+  test('a comienzos de año sirve el dólar de fin del año anterior; más adelante, hay que escribirlo', async ({ page }) => {
+    await abrir(page, GASTOS)
+    const p = await anotar(page)
+    await pesos(p).click()
+    await p.getByRole('textbox', { name: an.montoPesos }).fill('94010')
+    // El sábado 2 de enero todavía no hay dólar de 2027: sirve el del miércoles 30 de diciembre
+    await p.getByLabel(an.fecha).fill('2027-01-02')
+    await expect(p.getByRole('button', { name: `${an.dolarDelDia} $ 940,10` })).toBeVisible()
+    await expect(enDolares(p)).toHaveText('US$ 100,00')
+    // En junio de 2028 no está la serie de ese año: el último dólar de 2027 no sirve
+    await p.getByLabel(an.fecha).fill('2028-06-01')
+    await expect(p.getByRole('button', { name: `${an.sinDolar} ${an.escribirlo}` })).toBeVisible()
+    await expect(enDolares(p)).toHaveCount(0)
+  })
 })
