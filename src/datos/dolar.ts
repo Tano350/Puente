@@ -4,6 +4,7 @@
 // (gastos_pesos_monto_check, en supabase/migrations/20261216000000_gastos_en_pesos.sql).
 // El dólar del día es el dólar observado del Banco Central, que publica mindicador.cl; un día sin valor (fin de semana
 // o feriado) usa el del último día hábil anterior. No depende de React ni del navegador: se prueba con node.
+import { sumarDias } from './fechas.ts'
 
 export type ValorDelDolar = { fecha: string; centavos: number }
 
@@ -16,10 +17,11 @@ export const dolarRazonable = (centavos: number) => centavos >= DOLAR_MINIMO && 
 
 // La serie como la entrega mindicador.cl ({ serie: [{ fecha: '2026-12-11T03:00:00.000Z', valor: 1029.09 }, …] }),
 // del día más nuevo al más viejo. La fecha viene a medianoche de Chile en UTC, así que sus primeros 10 caracteres
-// son el día. Lo que no se entiende se salta.
-export function leerSerie(respuesta: unknown): ValorDelDolar[] {
+// son el día. Lo que no se entiende se salta. null si la respuesta no trae una serie: mindicador.cl a veces responde
+// bien (200) con un error adentro, y eso no es una serie vacía.
+export function leerSerie(respuesta: unknown): ValorDelDolar[] | null {
   const serie = typeof respuesta === 'object' && respuesta !== null && 'serie' in respuesta ? respuesta.serie : null
-  if (!Array.isArray(serie)) return []
+  if (!Array.isArray(serie)) return null
   const valores: ValorDelDolar[] = []
   for (const dato of serie as unknown[]) {
     if (typeof dato !== 'object' || dato === null) continue
@@ -35,6 +37,22 @@ export function dolarDelDia(serie: ValorDelDolar[], fecha: string): ValorDelDola
   let mejor: ValorDelDolar | null = null
   for (const v of serie) if (v.fecha <= fecha && (!mejor || v.fecha > mejor.fecha)) mejor = v
   return mejor
+}
+
+// A comienzos de año, mientras no hay dólar del año nuevo, sirve el del último día hábil del anterior: entre fin de año
+// y el primer día hábil de enero pasan varios días sin dólar. Más allá de una semana no: si no se pudo traer la serie
+// del año del gasto, el dólar de fin del año anterior sería el de otro momento.
+const DIAS_DEL_AÑO_ANTERIOR = 7
+
+// Si para esta fecha sirve pedir la serie del año anterior: solo en los primeros días del año
+export function pedirAñoAnterior(fecha: string): boolean {
+  return fecha <= sumarDias(`${Number(fecha.slice(0, 4)) - 1}-12-31`, DIAS_DEL_AÑO_ANTERIOR)
+}
+
+// El dólar del año anterior para una fecha: el de su último día hábil, si es de una semana antes o menos; si no, null
+export function dolarDelAñoAnterior(serie: ValorDelDolar[], fecha: string): ValorDelDolar | null {
+  const dolar = dolarDelDia(serie, fecha)
+  return dolar && fecha <= sumarDias(dolar.fecha, DIAS_DEL_AÑO_ANTERIOR) ? dolar : null
 }
 
 // Pesos a centavos de dólar, al centavo más cercano (la mitad, hacia arriba): pesos × 10.000 / dólar en centavos de peso
