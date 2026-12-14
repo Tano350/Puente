@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Buscador } from '../../componentes/Buscador.tsx'
 import { Icono } from '../../componentes/Icono.tsx'
 import type { Persona } from '../../datos/consultas.ts'
-import { plata } from '../../datos/gastos.ts'
+import { plata, plataPesos } from '../../datos/gastos.ts'
 import { coincide } from '../../datos/grupo.ts'
 import { useTextos } from '../../textos.ts'
 import { ordenarMonto, soloMonto, type Borrador, type Cuenta, type Errores } from './AnotarBorrador.ts'
@@ -24,7 +24,8 @@ type Props = {
 type Tono = 'sec' | 'enContra' | 'aFavor' | 'error'
 
 // "Entre quiénes": las 14 personas con su casilla y su parte. El buscador filtra sin perder a los marcados.
-// En montos exactos cada marcado tiene su campo y la línea de arriba dice cuánto falta, cuánto sobra o que suma bien.
+// En montos exactos cada marcado tiene su campo y la línea de arriba dice cuánto falta, cuánto sobra o que suma bien
+// (en pesos, si el gasto se escribe en pesos). Lo de cada uno en partes iguales va en dólares, como los saldos.
 // "Como el último" marca de un toque a los mismos de tu último gasto compartido.
 export function AnotarEntreQuienes({ computador, borrador, cuenta, gente, nombres, yo, ultimo, errores, onCambio }: Props) {
   const textos = useTextos()
@@ -33,6 +34,9 @@ export function AnotarEntreQuienes({ computador, borrador, cuenta, gente, nombre
   const [busqueda, setBusqueda] = useState('')
   const solo = borrador.division === 'solo'
   const exactos = borrador.division === 'exactos'
+  const pesos = borrador.moneda === 'pesos'
+  // Los montos exactos, en la moneda en que se escriben
+  const enSuMoneda = pesos ? plataPesos : plata
   const buscando = busqueda.trim() !== ''
   const visibles = gente.filter((p) => coincide(p, busqueda))
   const n = cuenta.marcados.length
@@ -43,12 +47,12 @@ export function AnotarEntreQuienes({ computador, borrador, cuenta, gente, nombre
   if (errores.personas) nota = { texto: errores.personas, tono: 'error' }
   else if (n > 0 && !exactos) nota = { texto: t.cadaUna(n, plata(Math.floor((cuenta.total ?? 0) / n))), tono: 'sec' }
   else if (n > 0) {
-    const total = cuenta.total ?? 0
+    const total = (pesos ? cuenta.pesos : cuenta.total) ?? 0
     const tono = errores.cuadra ? 'error' : 'enContra'
-    if (!total) nota = { texto: t.suma(plata(cuenta.suma)), tono: 'sec' }
-    else if (cuenta.suma < total) nota = { texto: t.faltan(plata(total - cuenta.suma)), tono }
-    else if (cuenta.suma > total) nota = { texto: t.tePasaste(plata(cuenta.suma - total)), tono }
-    else nota = { texto: t.suma(plata(total)), tono: 'aFavor', check: true }
+    if (!total) nota = { texto: t.suma(enSuMoneda(cuenta.suma)), tono: 'sec' }
+    else if (cuenta.suma < total) nota = { texto: t.faltan(enSuMoneda(total - cuenta.suma)), tono }
+    else if (cuenta.suma > total) nota = { texto: t.tePasaste(enSuMoneda(cuenta.suma - total)), tono }
+    else nota = { texto: t.suma(enSuMoneda(total)), tono: 'aFavor', check: true }
   }
   const alerta = nota.tono === 'error'
 
@@ -124,8 +128,8 @@ export function AnotarEntreQuienes({ computador, borrador, cuenta, gente, nombre
                         id={`anotar-parte-${p.id}`}
                         className={estilos.campo}
                         value={borrador.exactos[p.id] ?? ''}
-                        placeholder={textos.gastos.anotar.cero}
-                        inputMode="decimal"
+                        placeholder={pesos ? t.ceroPesos : t.cero}
+                        inputMode={pesos ? 'numeric' : 'decimal'}
                         autoComplete="off"
                         maxLength={13}
                         aria-label={tuyo ? t.tuParte : t.parteDe(nombre)}
@@ -133,7 +137,7 @@ export function AnotarEntreQuienes({ computador, borrador, cuenta, gente, nombre
                         aria-describedby="anotar-nota"
                         onChange={(e) => escribir(p.id, soloMonto(e.target.value))}
                         onBlur={(e) => {
-                          const ordenado = ordenarMonto(e.target.value)
+                          const ordenado = ordenarMonto(e.target.value, borrador.moneda)
                           if (ordenado !== e.target.value) escribir(p.id, ordenado, true)
                         }}
                       />

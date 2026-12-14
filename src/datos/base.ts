@@ -396,10 +396,13 @@ export type Database = {
           creado_en: string
           creado_por: string
           division: string
+          dolar: number | null
+          dolar_a_mano: boolean
           fecha: string
           id: string
           monto: number
           pagado_por: string
+          pesos: number | null
           titulo: string
         }
         Insert: {
@@ -411,10 +414,13 @@ export type Database = {
           creado_en?: string
           creado_por?: string
           division: string
+          dolar?: number | null
+          dolar_a_mano?: boolean
           fecha: string
           id?: string
           monto: number
           pagado_por: string
+          pesos?: number | null
           titulo: string
         }
         Update: {
@@ -426,10 +432,13 @@ export type Database = {
           creado_en?: string
           creado_por?: string
           division?: string
+          dolar?: number | null
+          dolar_a_mano?: boolean
           fecha?: string
           id?: string
           monto?: number
           pagado_por?: string
+          pesos?: number | null
           titulo?: string
         }
         Relationships: [
@@ -688,16 +697,19 @@ export type Database = {
           gasto: string
           monto: number
           persona: string
+          pesos: number | null
         }
         Insert: {
           gasto: string
           monto: number
           persona: string
+          pesos?: number | null
         }
         Update: {
           gasto?: string
           monto?: number
           persona?: string
+          pesos?: number | null
         }
         Relationships: [
           {
@@ -981,11 +993,14 @@ export type Database = {
         Args: {
           categoria: string
           division: string
+          dolar?: number
+          dolar_a_mano?: boolean
           fecha: string
           id?: string
           monto: number
           pagado_por: string
           partes: Json
+          pesos?: number
           titulo: string
         }
         Returns: {
@@ -997,10 +1012,13 @@ export type Database = {
           creado_en: string
           creado_por: string
           division: string
+          dolar: number | null
+          dolar_a_mano: boolean
           fecha: string
           id: string
           monto: number
           pagado_por: string
+          pesos: number | null
           titulo: string
         }
         SetofOptions: {
@@ -1041,11 +1059,14 @@ export type Database = {
         Args: {
           categoria: string
           division: string
+          dolar?: number
+          dolar_a_mano?: boolean
           fecha: string
           gasto: string
           monto: number
           pagado_por: string
           partes: Json
+          pesos?: number
           titulo: string
         }
         Returns: {
@@ -1057,10 +1078,13 @@ export type Database = {
           creado_en: string
           creado_por: string
           division: string
+          dolar: number | null
+          dolar_a_mano: boolean
           fecha: string
           id: string
           monto: number
           pagado_por: string
+          pesos: number | null
           titulo: string
         }
         SetofOptions: {

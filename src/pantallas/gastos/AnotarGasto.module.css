@@ -88,12 +88,48 @@
   appearance: none;
 }
 
+/* ---------- Dólares o pesos ---------- */
+/* Como el filtro de la Agenda, de lado a lado: la marca se desliza a lo elegido */
+.monedas {
+  display: flex;
+  margin-top: 16px;
+  padding: 3px;
+  border: 1px solid var(--regla);
+  border-radius: 8px;
+}
+
+.monedas button {
+  position: relative;
+  flex: 1;
+  height: 36px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--sec);
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+/* Se ve de 36 px y se toca en 44 */
+.monedas button::after {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
+}
+
+.monedas button[aria-pressed='true'] {
+  background: var(--tinta);
+  color: var(--fondo);
+}
+
 /* ---------- Monto ---------- */
 .monto {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-top: 16px;
+  margin-top: 12px;
 }
 
 .moneda {
@@ -140,6 +176,58 @@
 .descripcion[aria-invalid='true'],
 .montoCampo[aria-invalid='true'] {
   border-bottom-color: var(--error);
+}
+
+/* ---------- En pesos: el monto en dólares y el dólar con que se pasa ---------- */
+/* Bajo el campo, no bajo la moneda */
+.enPesos {
+  margin-left: 60px;
+}
+
+.enDolares {
+  margin-top: 6px;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.enDolares[data-vacio='true'] {
+  color: var(--sec);
+}
+
+.dolar {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 4px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--sec);
+}
+
+.dolarBoton {
+  position: relative;
+  height: 30px;
+  padding: 0 11px;
+  border: 1.5px solid var(--regla);
+  border-radius: 15px;
+  background: var(--panel);
+  color: var(--tinta);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+/* Se ve de 30 px y se toca en 44 */
+.dolarBoton::after {
+  content: '';
+  position: absolute;
+  inset: -7px -2px;
 }
 
 /* ---------- Errores ---------- */
@@ -270,10 +358,16 @@
   color: var(--sec-tarjeta);
 }
 
+/* "Es en pesos" arriba, de lado a lado; abajo, los otros dos */
 .preguntaBotones {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   margin-top: 14px;
+}
+
+.preguntaBotones > .si {
+  flex-basis: 100%;
 }
 
 .si,
@@ -302,6 +396,30 @@
 }
 
 /* ---------- Computador: el panel del diseño, con todo un poco más chico ---------- */
+.formulario[data-computador='true'] .monedas {
+  margin-top: 18px;
+}
+
+.formulario[data-computador='true'] .monedas button {
+  color: var(--sec-tarjeta);
+}
+
+.formulario[data-computador='true'] .monedas button[aria-pressed='true'] {
+  color: var(--panel);
+}
+
+.formulario[data-computador='true'] .enPesos {
+  margin-left: 0;
+}
+
+.formulario[data-computador='true'] .dolarBoton {
+  background: transparent;
+}
+
+.formulario[data-computador='true'] .dolarBoton[aria-expanded='true'] {
+  background: var(--panel);
+}
+
 .formulario[data-computador='true'] .categoria {
   width: 50px;
   height: 50px;

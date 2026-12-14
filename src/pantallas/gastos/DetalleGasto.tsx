@@ -8,7 +8,21 @@ import { useAviso } from '../../componentes/useAviso.ts'
 import { useConectado } from '../../datos/conexion.ts'
 import { usePersonas } from '../../datos/consultas.ts'
 import { diaLargo, diaLocal } from '../../datos/fechas.ts'
-import { borrarGasto, conmigo, partesDe, plata, puedeCambiarBoleta, puedeCambiarGasto, rendir, usePartes, useRendiciones, type Gasto } from '../../datos/gastos.ts'
+import {
+  borrarGasto,
+  centavosDelDolar,
+  conmigo,
+  partesDe,
+  plata,
+  plataPesos,
+  puedeCambiarBoleta,
+  puedeCambiarGasto,
+  rendir,
+  usePartes,
+  useRendiciones,
+  valorDolar,
+  type Gasto,
+} from '../../datos/gastos.ts'
 import { primerNombre } from '../../datos/nombres.ts'
 import { useSesion } from '../../datos/sesion.tsx'
 import { useSinSubir } from '../../datos/sinSenal.ts'
@@ -138,6 +152,8 @@ function Detalle({ gasto, computador, onCerrar, onEditar, onEliminado }: Props) 
 
   // ---------- Partes ----------
   const Titulo = computador ? 'h2' : 'h1'
+  // Si se anotó en pesos: los pesos y el dólar con que se pasaron, bajo el monto
+  const dolar = centavosDelDolar(gasto)
   const encabezado = (
     <>
       <div className={estilos.titular}>
@@ -147,6 +163,7 @@ function Detalle({ gasto, computador, onCerrar, onEditar, onEliminado }: Props) 
         <span className={estilos.nombres}>
           <Titulo className={estilos.titulo}>{gasto.titulo}</Titulo>
           <span className={estilos.monto}>{plata(gasto.monto)}</span>
+          {gasto.pesos != null && dolar !== null && <span className={estilos.enPesos}>{d.enPesos(plataPesos(gasto.pesos), valorDolar(dolar), gasto.dolar_a_mano)}</span>}
         </span>
       </div>
       {sinSubir && (

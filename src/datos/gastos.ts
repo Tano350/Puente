@@ -5,8 +5,9 @@ import type { Json, Tables } from './base.ts'
 import { consultas } from './consultas.ts'
 import { leerFoto } from './fotos.ts'
 import { plano } from './grupo.ts'
+import { dolarDelDia, leerSerie, type ValorDelDolar } from './dolar.ts'
 import { conBoleta, conGasto, conPartes, conRendicion, ordenDeGastos } from './enEspera.ts'
-import { boletaDeMaqueta, cambiarGastosDeMaqueta, gastosDeMaqueta, modoMaqueta, personaDeMaqueta } from './maqueta.ts'
+import { boletaDeMaqueta, cambiarGastosDeMaqueta, dolarDeMaqueta, gastosDeMaqueta, modoMaqueta, personaDeMaqueta } from './maqueta.ts'
 import { esYaMarcado, vistoHasta } from './pagos.ts'
 import { supabase } from './supabase.ts'
 import { transferencias, type Transferencia } from './saldar.ts'
@@ -27,6 +28,8 @@ import {
 
 // Gastos del viaje: todo en dólares, guardado en centavos. Un gasto "solo" es de una persona: no se divide y solo
 // ella lo ve. Anotar y cambiar pasan por funciones de la base que revisan que las partes sumen el total.
+// Un gasto se puede anotar en pesos chilenos: se pasa a dólares con el dólar del día (o uno escrito a mano) y guarda
+// también los pesos y ese dólar (dolar.ts).
 // Sin señal se puede anotar (con foto) y marcar qué rindes: queda en espera y sube después (sinSenal.ts).
 
 export type Gasto = Tables<'gastos'>
@@ -39,9 +42,15 @@ export type Categoria = (typeof CATEGORIAS)[number]
 export type { Transferencia }
 export { esYaMarcado }
 
+// El dólar de un gasto en pesos, en centavos de peso (la base lo guarda con dos decimales); null en uno en dólares. Lo
+// guardado antes de los pesos no trae esos campos.
+export const centavosDelDolar = (gasto: Gasto): number | null =>
+  gasto.pesos != null && gasto.dolar != null ? Math.round(Number(gasto.dolar) * 100) : null
+
 // ---------- Plata ----------
 // Formato y lectura de montos según el idioma (en plata.ts, que se prueba aparte)
-export { aCentavos, plata } from './plata.ts'
+export { aCentavos, aPesos, cifraDolar, cifraPesos, plata, plataPesos, signoPesos, valorDolar } from './plata.ts'
+export type { ValorDelDolar }
 
 // Partes iguales: los centavos que sobran van a los primeros de la lista, para que la suma dé exacta
 export function repartirIguales(monto: number, personas: string[]): { persona: string; monto: number }[] {
@@ -125,6 +134,46 @@ export function useRendiciones() {
   })
 }
 
+// ---------- El dólar en pesos ----------
+// El dólar observado de cada día (del Banco Central de Chile), que publica mindicador.cl. Se pide la serie de un año y
+// queda guardada en el dispositivo con las demás consultas: sin señal sirve la última que se trajo. A mindicador.cl solo
+// se le pide el año; no va nada de nadie.
+function useSerieDelDolar(año: number, pedir: boolean) {
+  return useQuery({
+    queryKey: ['dolar', año],
+    enabled: pedir,
+    // Cada día hábil suma un valor
+    staleTime: 6 * 60 * 60_000,
+    queryFn: async (): Promise<ValorDelDolar[]> => {
+      if (import.meta.env.DEV && modoMaqueta) return dolarDeMaqueta(año)
+      // Con mala señal no se espera para siempre: se puede escribir a mano
+      const control = new AbortController()
+      const reloj = window.setTimeout(() => control.abort(), 10_000)
+      try {
+        const respuesta = await fetch(`https://mindicador.cl/api/dolar/${año}`, { signal: control.signal })
+        if (!respuesta.ok) throw new Error(`mindicador.cl respondió ${respuesta.status}`)
+        return leerSerie(await respuesta.json())
+      } finally {
+        window.clearTimeout(reloj)
+      }
+    },
+  })
+}
+
+// El dólar para la fecha de un gasto: el de ese día o el del último día hábil antes. A comienzos de año (o si la serie
+// del año todavía no está) se busca en la del año anterior. Solo se pide con "pedir" (un gasto en pesos); "buscando":
+// todavía no hay con qué responder.
+export function useDolarDelDia(fecha: string, pedir: boolean): { dolar: ValorDelDolar | null; buscando: boolean } {
+  const valida = /^\d{4}-\d{2}-\d{2}$/.test(fecha)
+  const año = valida ? Number(fecha.slice(0, 4)) : 0
+  const este = useSerieDelDolar(año, valida && pedir)
+  const deEste = este.data ? dolarDelDia(este.data, fecha) : null
+  const trayendo = (consulta: { isPending: boolean; fetchStatus: string }) => consulta.isPending && consulta.fetchStatus === 'fetching'
+  const anterior = useSerieDelDolar(año - 1, valida && pedir && !deEste && !trayendo(este))
+  const deAnterior = !deEste && anterior.data ? dolarDelDia(anterior.data, fecha) : null
+  return { dolar: deEste ?? deAnterior, buscando: valida && pedir && !deEste && (trayendo(este) || trayendo(anterior)) }
+}
+
 // ---------- Cuentas ----------
 export function partesDe(gasto: string, partes: Parte[]): Parte[] {
   return partes.filter((p) => p.gasto === gasto)
@@ -187,16 +236,41 @@ export type DatosGasto = {
   fecha: string
   pagado_por: string
   division: Division
-  // Las partes de cada uno (en "solo" se ignoran: es entero de quien pagó)
-  partes: { persona: string; monto: number }[]
+  // Las partes de cada uno (en "solo" se ignoran: es entero de quien pagó). En montos exactos de un gasto en pesos,
+  // cada una lleva también sus pesos.
+  partes: { persona: string; monto: number; pesos?: number | null }[]
+  // En pesos: los que se escribieron, el dólar con que se pasaron (pesos por dólar, con dos decimales, como en la base)
+  // y si ese dólar se escribió a mano. En dólares, pesos y dólar van en null.
+  pesos: number | null
+  dolar: number | null
+  dolar_a_mano: boolean
 }
 
 const recargar = (...claves: string[]) => Promise.all(claves.map((clave) => consultas.invalidateQueries({ queryKey: [clave] })))
 const ahoraIso = () => new Date().toISOString()
 
-// Las partes como quedan en la base
-function partesFinales(datos: DatosGasto): { persona: string; monto: number }[] {
-  return datos.division === 'solo' ? [{ persona: datos.pagado_por, monto: datos.monto }] : datos.partes
+type ParteFinal = { persona: string; monto: number; pesos: number | null }
+
+// Las partes como quedan en la base: los pesos de cada una van solo en montos exactos de un gasto en pesos
+function partesFinales(datos: DatosGasto): ParteFinal[] {
+  if (datos.division === 'solo') return [{ persona: datos.pagado_por, monto: datos.monto, pesos: null }]
+  const conPesos = datos.pesos != null && datos.division === 'exactos'
+  return datos.partes.map((p) => ({ persona: p.persona, monto: p.monto, pesos: conPesos ? (p.pesos ?? null) : null }))
+}
+
+// Los pesos del gasto como quedan en la base: sin pesos no hay dólar ni "a mano"
+function pesosDe(datos: DatosGasto): Pick<Gasto, 'pesos' | 'dolar' | 'dolar_a_mano'> {
+  return datos.pesos != null && datos.dolar != null ? { pesos: datos.pesos, dolar: datos.dolar, dolar_a_mano: datos.dolar_a_mano } : { pesos: null, dolar: null, dolar_a_mano: false }
+}
+
+// Para anotar_gasto y cambiar_gasto. Un gasto en dólares no los manda: así anotarlo no depende de que la base ya
+// tenga los pesos. Lo anotado sin señal antes de que hubiera pesos no los trae (se lee como en dólares).
+function argumentosPesos(gasto: { pesos?: number | null; dolar?: number | null; dolar_a_mano?: boolean }) {
+  return gasto.pesos != null && gasto.dolar != null ? { pesos: gasto.pesos, dolar: gasto.dolar, dolar_a_mano: gasto.dolar_a_mano ?? false } : {}
+}
+
+function argumentosPartes(partes: { persona: string; monto: number; pesos?: number | null }[]): Json {
+  return partes.map(({ persona, monto, pesos }) => (pesos != null ? { persona, monto, pesos } : { persona, monto }))
 }
 
 // Anotar funciona sin señal: el gasto lleva un id creado aquí y, si la base ya lo tiene (un reintento), lo devuelve
@@ -219,7 +293,8 @@ registrarEscritura<Anotar, Gasto>('anotarGasto', {
       fecha,
       pagado_por,
       division,
-      partes: partes.map((p) => ({ persona: p.persona, monto: p.monto })) as unknown as Json,
+      ...argumentosPesos(gasto),
+      partes: argumentosPartes(partes),
     })
     if (!error) return data
     // Dos intentos a la vez (dos pestañas): si ya quedó, vale
@@ -253,8 +328,9 @@ export function anotarGasto(datos: DatosGasto): Promise<Gasto> {
     creado_en: ahora,
     cambiado_en: ahora,
     borrado_en: null,
+    ...pesosDe(datos),
   }
-  const partes = partesFinales(datos).map((p) => ({ gasto: gasto.id, persona: p.persona, monto: p.monto }))
+  const partes = partesFinales(datos).map((p) => ({ gasto: gasto.id, ...p }))
   return escribir<Anotar, Gasto>('anotarGasto', { gasto, partes }, gasto)
 }
 
@@ -264,8 +340,18 @@ export async function cambiarGasto(id: string, datos: DatosGasto): Promise<Gasto
     'anotarGasto',
     (v) => v.gasto.id === id,
     ({ gasto }) => ({
-      gasto: { ...gasto, titulo: datos.titulo.trim(), categoria: datos.categoria, monto: datos.monto, fecha: datos.fecha, pagado_por: datos.pagado_por, division: datos.division, cambiado_en: ahoraIso() },
-      partes: partesFinales(datos).map((p) => ({ gasto: id, persona: p.persona, monto: p.monto })),
+      gasto: {
+        ...gasto,
+        titulo: datos.titulo.trim(),
+        categoria: datos.categoria,
+        monto: datos.monto,
+        fecha: datos.fecha,
+        pagado_por: datos.pagado_por,
+        division: datos.division,
+        ...pesosDe(datos),
+        cambiado_en: ahoraIso(),
+      },
+      partes: partesFinales(datos).map((p) => ({ gasto: id, ...p })),
     }),
   )
   if (corregido) {
@@ -282,16 +368,26 @@ export async function cambiarGasto(id: string, datos: DatosGasto): Promise<Gasto
   if (import.meta.env.DEV && modoMaqueta) {
     const antes = gastosDeMaqueta().gastos.find((g) => g.id === id)
     if (!antes) throw new Error('No existe ese gasto')
-    const { partes: _partes, ...resto } = datos
-    cambiado = { ...antes, ...resto, cambiado_en: ahoraIso() }
+    const { titulo, categoria, monto, fecha, pagado_por, division } = datos
+    cambiado = { ...antes, titulo, categoria, monto, fecha, pagado_por, division, ...pesosDe(datos), cambiado_en: ahoraIso() }
     cambiarGastosDeMaqueta((d) => ({
       ...d,
       gastos: d.gastos.map((g) => (g.id === id ? cambiado : g)),
       partes: [...d.partes.filter((p) => p.gasto !== id), ...partesFinales(datos).map((p) => ({ gasto: id, ...p }))],
     }))
   } else {
-    const { partes, ...resto } = datos
-    const { data, error } = await supabase.rpc('cambiar_gasto', { gasto: id, ...resto, partes: partes as unknown as Json })
+    const { titulo, categoria, monto, fecha, pagado_por, division } = datos
+    const { data, error } = await supabase.rpc('cambiar_gasto', {
+      gasto: id,
+      titulo,
+      categoria,
+      monto,
+      fecha,
+      pagado_por,
+      division,
+      ...argumentosPesos(pesosDe(datos)),
+      partes: argumentosPartes(partesFinales(datos)),
+    })
     if (error) throw error
     cambiado = data
   }

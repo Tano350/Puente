@@ -14,7 +14,7 @@ type PropsMenu = { computador: boolean; abierto: boolean; titulo: string; clase:
 // Elegir algo del gasto: en el celular, una hoja con "Cancelar"; en el computador, un menú bajo lo que lo abre
 // (el botón con aria-haspopup, en el mismo contenedor que el menú, con position: relative; si hay dos, el que está
 // con aria-expanded="true").
-function Elegir({ computador, abierto, titulo, clase, onCerrar, children }: PropsMenu) {
+export function Elegir({ computador, abierto, titulo, clase, onCerrar, children }: PropsMenu) {
   const textos = useTextos()
   if (computador) return <Menu abierto={abierto} titulo={titulo} clase={clase} onCerrar={onCerrar}>{children}</Menu>
   return (

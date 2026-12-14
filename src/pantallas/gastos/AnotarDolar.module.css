@@ -1,0 +1,97 @@
+/* "Valor del dólar": el campo grande, el dólar del día de referencia y los botones */
+
+.contenido {
+  margin-top: 14px;
+}
+
+.contenido[data-computador='true'] {
+  margin-top: 10px;
+}
+
+.fila {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  border-bottom: 1.5px solid var(--regla);
+}
+
+.fila:focus-within {
+  border-bottom-color: var(--acento);
+}
+
+.fila:has([aria-invalid='true']) {
+  border-bottom-color: var(--error);
+}
+
+.signo {
+  flex: none;
+  font-size: 18px;
+  font-weight: 500;
+  color: var(--sec);
+}
+
+.campo {
+  flex: 1;
+  min-width: 0;
+  padding: 0 0 4px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--tinta);
+  font-family: var(--letra-titulo);
+  font-weight: 700;
+  font-size: 34px;
+  line-height: 40px;
+  font-variant-numeric: tabular-nums;
+  appearance: none;
+}
+
+.campo::placeholder {
+  color: var(--sec);
+  opacity: 1;
+}
+
+.campo:focus-visible {
+  outline: none;
+}
+
+.contenido[data-computador='true'] .campo {
+  font-size: 28px;
+  line-height: 34px;
+}
+
+.error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--error);
+}
+
+.referencia {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--sec);
+}
+
+.botones {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+/* En el computador, bajo el dólar (doble clase: le gana al menú de siempre) */
+.menu.menu {
+  top: calc(100% + 6px);
+  left: 0;
+  width: 300px;
+  max-height: none;
+}
+
+.contenido[data-computador='true'] .botones > button {
+  height: 44px;
+}

@@ -25,10 +25,18 @@ async function aNadie(p: ReturnType<typeof panel>) {
   await p.getByRole('button', { name: an.ninguno, exact: true }).click()
 }
 
+// Marca a alguien de la lista (por su nombre). La casilla de verdad está escondida en la fila: se lleva al medio, para
+// que en el computador no quede bajo el pie del panel (con un gasto en pesos, el formulario es más alto)
+async function marcar(p: ReturnType<typeof panel>, nombre: string) {
+  const casilla = p.getByRole('checkbox', { name: new RegExp(`^${nombre} `) })
+  await casilla.evaluate((e) => e.scrollIntoView({ block: 'center' }))
+  await casilla.check({ force: true })
+}
+
 // Deja marcadas solo a estas personas (por su nombre en la lista)
 async function soloEntre(p: ReturnType<typeof panel>, nombres: string[]) {
   await aNadie(p)
-  for (const nombre of nombres) await p.getByRole('checkbox', { name: new RegExp(`^${nombre} `) }).check({ force: true })
+  for (const nombre of nombres) await marcar(p, nombre)
 }
 
 // Elige la forma de dividir en su hoja (el menú, en el computador)
@@ -445,5 +453,137 @@ test.describe('Gastos', () => {
     await expect(page.getByRole('checkbox', { name: /Regalo de prueba/ })).toHaveCount(0)
     await page.getByRole('button', { name: g.rendicion.abrirGasto('Regalo de prueba') }).click()
     await expect(panel(page, 'Regalo de prueba').getByRole('heading', { name: 'Regalo de prueba' })).toBeVisible()
+  })
+
+  // ---------- En pesos ----------
+  // La maqueta trae el dólar de cada día: el martes 12 de enero, $ 950,00
+
+  const pesos = (p: ReturnType<typeof panel>) => p.getByRole('button', { name: an.monedas.pesos, exact: true })
+  const enDolares = (p: ReturnType<typeof panel>) => p.locator('#anotar-en-dolares')
+
+  test('anotar en pesos: se pasa a dólares con el dólar del día y el detalle muestra los pesos', async ({ page }) => {
+    await abrir(page, GASTOS)
+    const p = await anotar(page)
+    await p.getByRole('textbox', { name: an.queFue }).fill('Almuerzo en pesos')
+    await pesos(p).click()
+    await expect(pesos(p)).toHaveAttribute('aria-pressed', 'true')
+    await p.getByRole('textbox', { name: an.montoPesos }).fill('45000')
+    await expect(enDolares(p)).toHaveText('US$ 47,37')
+    await expect(p.getByRole('button', { name: `${an.dolarDelDia} $ 950,00` })).toBeVisible()
+    await soloEntre(p, ['Tú', 'Andrés'])
+    await p.getByRole('button', { name: an.anotar }).click()
+    await expect(page.getByRole('status').filter({ hasText: g.lista.anotaste('Almuerzo en pesos') })).toBeVisible()
+    // Los saldos van en dólares: prestaste la mitad (el centavo que sobra queda en ti)
+    await expect(gasto(page, 'Almuerzo en pesos')).toHaveAccessibleName(/Pagaste US\$ 47,37 prestaste US\$ 23,68/)
+    if (esCelular(page)) await gasto(page, 'Almuerzo en pesos').click()
+    await expect(panel(page, 'Almuerzo en pesos').getByText(g.detalle.enPesos('$ 45.000', '$ 950,00', false))).toBeVisible()
+  })
+
+  test('el dólar a mano se escribe en su hoja, queda con el gasto y se ve al editarlo', async ({ page }) => {
+    await abrir(page, GASTOS)
+    const p = await anotar(page)
+    await p.getByRole('textbox', { name: an.queFue }).fill('Almuerzo a mano')
+    await pesos(p).click()
+    await p.getByRole('textbox', { name: an.montoPesos }).fill('45000')
+    await p.getByRole('button', { name: `${an.dolarDelDia} $ 950,00` }).click()
+    const hoja = page.getByRole('dialog', { name: an.valorDolar })
+    const campo = hoja.getByRole('textbox', { name: an.dolarEnPesos })
+    // Parte con el dólar que se usa, marcado: lo que se escribe lo reemplaza
+    await expect(campo).toBeFocused()
+    await page.keyboard.type('5')
+    await hoja.getByRole('button', { name: an.listo }).click()
+    await expect(hoja.getByText(an.dolarRaro)).toBeVisible()
+    await campo.fill('1000')
+    await hoja.getByRole('button', { name: an.listo }).click()
+    await expect(hoja).toHaveCount(0)
+    await expect(enDolares(p)).toHaveText('US$ 45,00')
+    // «Usar el del día» lo devuelve
+    await p.getByRole('button', { name: `${an.dolarAMano} $ 1.000,00` }).click()
+    await page.getByRole('dialog', { name: an.valorDolar }).getByRole('button', { name: an.usarDelDia }).click()
+    await expect(enDolares(p)).toHaveText('US$ 47,37')
+    // A mano otra vez, con Enter, y se anota así
+    await p.getByRole('button', { name: `${an.dolarDelDia} $ 950,00` }).click()
+    await expect(page.getByRole('dialog', { name: an.valorDolar }).getByRole('textbox', { name: an.dolarEnPesos })).toBeFocused()
+    await page.keyboard.type('1000')
+    await page.keyboard.press('Enter')
+    await expect(enDolares(p)).toHaveText('US$ 45,00')
+    await soloEntre(p, ['Tú', 'Andrés'])
+    await p.getByRole('button', { name: an.anotar }).click()
+    await expect(page.getByRole('status').filter({ hasText: g.lista.anotaste('Almuerzo a mano') })).toBeVisible()
+    if (esCelular(page)) await gasto(page, 'Almuerzo a mano').click()
+    const detalle = panel(page, 'Almuerzo a mano')
+    await expect(detalle.getByText(g.detalle.enPesos('$ 45.000', '$ 1.000,00', true))).toBeVisible()
+    // Al editarlo sigue en pesos, con su dólar a mano; cambiar el título no lo toca
+    await detalle.getByRole('button', { name: g.detalle.editar }).click()
+    const e = panel(page, an.editar)
+    await expect(pesos(e)).toHaveAttribute('aria-pressed', 'true')
+    await expect(e.getByRole('textbox', { name: an.montoPesos })).toHaveValue('45.000')
+    await expect(e.getByRole('button', { name: `${an.dolarAMano} $ 1.000,00` })).toBeVisible()
+    await e.getByRole('textbox', { name: an.queFue }).fill('Almuerzo del martes')
+    await e.getByRole('button', { name: an.guardar }).click()
+    await expect(page.getByRole('status').filter({ hasText: g.lista.guardaste })).toBeVisible()
+    await expect(panel(page, 'Almuerzo del martes').getByText(g.detalle.enPesos('$ 45.000', '$ 1.000,00', true))).toBeVisible()
+  })
+
+  test('montos exactos en pesos: cada parte en pesos, y en dólares suman el total', async ({ page }) => {
+    await abrir(page, GASTOS)
+    const p = await anotar(page)
+    await p.getByRole('textbox', { name: an.queFue }).fill('Cena en pesos')
+    await pesos(p).click()
+    await p.getByRole('textbox', { name: an.montoPesos }).fill('30000')
+    await dividir(page, p, an.divisiones.iguales, an.formas.exactos)
+    await soloEntre(p, ['Tú'])
+    await p.getByRole('textbox', { name: an.tuParte }).fill('10000')
+    await expect(p.getByText(an.faltan('$ 20.000'))).toBeVisible()
+    await marcar(p, 'Andrés')
+    await p.getByRole('textbox', { name: an.parteDe('Andrés') }).fill('20000')
+    await expect(p.getByText(an.suma('$ 30.000'))).toBeVisible()
+    await p.getByRole('button', { name: an.anotar }).click()
+    await expect(page.getByRole('status').filter({ hasText: g.lista.anotaste('Cena en pesos') })).toBeVisible()
+    // $ 10.000 y $ 20.000 a $ 950: US$ 10,53 y US$ 21,05, que suman los US$ 31,58 del total
+    await expect(gasto(page, 'Cena en pesos')).toHaveAccessibleName(/Pagaste US\$ 31,58 prestaste US\$ 21,05/)
+  })
+
+  test('más de US$ 1.000 en dólares: «Es en pesos» lo pasa a pesos y muestra cuánto es en dólares', async ({ page }) => {
+    await abrir(page, GASTOS)
+    const p = await anotar(page)
+    await p.getByRole('textbox', { name: an.queFue }).fill('Cabaña en pesos')
+    await p.getByRole('textbox', { name: an.monto }).fill('3482615')
+    await p.getByRole('button', { name: an.anotar }).click()
+    const pregunta = page.getByRole('alertdialog', { name: an.enPesos })
+    await pregunta.getByRole('button', { name: an.esEnPesos }).click()
+    await expect(pregunta).toHaveCount(0)
+    // El mismo número, ahora en pesos; el foco queda en «Pesos»
+    await expect(pesos(p)).toHaveAttribute('aria-pressed', 'true')
+    await expect(pesos(p)).toBeFocused()
+    await expect(p.getByRole('textbox', { name: an.montoPesos })).toHaveValue('3.482.615')
+    await expect(enDolares(p)).toHaveText('US$ 3.665,91')
+    // En pesos ya no pregunta
+    await p.getByRole('button', { name: an.anotar }).click()
+    await expect(page.getByRole('status').filter({ hasText: g.lista.anotaste('Cabaña en pesos') })).toBeVisible()
+  })
+
+  test('sin el dólar del día, pide escribirlo antes de anotar', async ({ page }) => {
+    await abrir(page, GASTOS)
+    const p = await anotar(page)
+    await p.getByRole('textbox', { name: an.queFue }).fill('Pasaje en pesos')
+    await pesos(p).click()
+    await p.getByRole('textbox', { name: an.montoPesos }).fill('80000')
+    // Un día que la serie no tiene
+    await p.getByLabel(an.fecha).fill('2026-06-01')
+    const escribir = p.getByRole('button', { name: `${an.sinDolar} ${an.escribirlo}` })
+    await expect(escribir).toBeVisible()
+    await expect(enDolares(p)).toHaveCount(0)
+    await soloEntre(p, ['Tú'])
+    await p.getByRole('button', { name: an.anotar }).click()
+    await expect(p.getByText(an.faltaDolar)).toBeVisible()
+    await expect(escribir).toBeFocused()
+    await escribir.click()
+    await page.keyboard.type('1000')
+    await page.getByRole('dialog', { name: an.valorDolar }).getByRole('button', { name: an.listo }).click()
+    await expect(p.getByText(an.faltaDolar)).toHaveCount(0)
+    await expect(enDolares(p)).toHaveText('US$ 80,00')
+    await p.getByRole('button', { name: an.anotar }).click()
+    await expect(page.getByRole('status').filter({ hasText: g.lista.anotaste('Pasaje en pesos') })).toBeVisible()
   })
 })

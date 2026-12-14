@@ -138,11 +138,13 @@ function ficha(g: Gasto, suyas: Parte[], yo: string, rendido: boolean, quien: (i
     categoria: g.categoria,
     fecha: g.fecha,
     monto_usd: dolares(g.monto),
+    // Si se anotó en pesos chilenos en la app: los pesos y el dólar con que se pasaron (el del día del gasto o uno a mano)
+    ...(g.pesos != null ? { monto_clp: g.pesos, dolar_clp: Number(g.dolar), dolar_a_mano: g.dolar_a_mano } : {}),
     division: g.division,
     pagado_por: quien(g.pagado_por),
     anotado_por: quien(g.creado_por),
     // En uno "solo" la única parte es tuya, entera
-    partes: g.division === 'solo' ? undefined : suyas.map((p) => ({ ...quien(p.persona), monto_usd: dolares(p.monto) })),
+    partes: g.division === 'solo' ? undefined : suyas.map((p) => ({ ...quien(p.persona), monto_usd: dolares(p.monto), ...(p.pesos != null ? { monto_clp: p.pesos } : {}) })),
     mi_parte_usd: dolares(montoQueRindes(g, suyas, yo)),
     conmigo: relacion.tipo,
     conmigo_usd: dolares(relacion.monto),
@@ -315,6 +317,7 @@ export const gastos = [
     titulo: 'Ver los gastos',
     descripcion:
       'Los gastos del viaje que ves en Puente (en dólares), del más nuevo al más viejo: título, categoría, fecha (día en California), monto, quién pagó, quién lo anotó, ' +
+      'los pesos y el dólar si se anotó en pesos chilenos (monto_clp, dolar_clp), ' +
       'cómo se dividió y la parte de cada uno, tu parte, tu relación con el gasto (prestaste, te_prestaron, no_participas, solo_tuyo), si lo marcaste para rendir, ' +
       'si tiene boleta y si lo puedes cambiar. Trae también lo que gastaste tú y el grupo en esos gastos y lo que marcaste para rendir. ' +
       'Los id de aquí sirven para cambiar_gasto, borrar_gasto y rendir. Para lo que debe cada uno, usa ver_saldos.',
@@ -460,7 +463,7 @@ export const gastos = [
       // El id va desde aquí, como en la app (su cola sin señal reusa el mismo al reintentar). Cada llamada de Claude
       // trae uno nuevo: lo que evita que quede dos veces es repetido()
       const gasto = sinError(await ctx.base.rpc('anotar_gasto', { id: crypto.randomUUID(), ...nuevo }))
-      const suyas = partes.map((p) => ({ gasto: gasto.id, ...p }))
+      const suyas = partes.map((p) => ({ gasto: gasto.id, ...p, pesos: null }))
       const quien = await nombrador(ctx, [gasto.pagado_por, gasto.creado_por, ...partes.map((p) => p.persona)])
       return { listo: true, gasto: ficha(gasto, suyas, yo.id, false, quien) }
     },
@@ -528,10 +531,27 @@ export const gastos = [
       }
       // No se vuelve a preguntar por los pesos si el monto no cambió
       revisarMontoAlto(total, args.monto_confirmado, gasto.monto)
-      const cambiado = sinError(await ctx.base.rpc('cambiar_gasto', { gasto: gasto.id, ...nuevo }))
-      const suyas = partes.map((p) => ({ gasto: cambiado.id, ...p }))
+      // Un gasto anotado en pesos los conserva si el monto sigue igual; en montos exactos, además, cada parte tiene que
+      // seguir igual (así se saben sus pesos). Si no, queda solo en dólares, como al cambiarlo desde la app de antes.
+      const pesosDeParte = (x: Reparto) => (divisionAntes === 'exactos' ? (antes.find((p) => p.persona === x.persona && p.monto === x.monto)?.pesos ?? null) : null)
+      const conPesos = partes.map((x) => ({ ...x, pesos: division === 'exactos' ? pesosDeParte(x) : null }))
+      const enPesos =
+        gasto.pesos != null &&
+        gasto.dolar != null &&
+        total === gasto.monto &&
+        (division !== 'exactos' || (conPesos.every((p) => p.pesos !== null) && conPesos.reduce((s, p) => s + (p.pesos ?? 0), 0) === gasto.pesos))
+          ? { pesos: gasto.pesos, dolar: gasto.dolar, dolar_a_mano: gasto.dolar_a_mano }
+          : null
+      const enviadas = enPesos && division === 'exactos' ? conPesos : partes
+      const cambiado = sinError(await ctx.base.rpc('cambiar_gasto', { gasto: gasto.id, ...nuevo, partes: enviadas, ...enPesos }))
+      const suyas = (enPesos ? conPesos : partes.map((x) => ({ ...x, pesos: null }))).map((p) => ({ gasto: cambiado.id, ...p }))
       const quien = await nombrador(ctx, [cambiado.pagado_por, cambiado.creado_por, ...partes.map((p) => p.persona)])
-      return { listo: true, gasto: ficha(cambiado, suyas, yo.id, rendido, quien) }
+      const sinPesos = gasto.pesos != null && !enPesos
+      return {
+        listo: true,
+        gasto: ficha(cambiado, suyas, yo.id, rendido, quien),
+        ...(sinPesos ? { nota: 'Estaba anotado en pesos chilenos; con este cambio queda solo en dólares.' } : {}),
+      }
     },
   }),
 

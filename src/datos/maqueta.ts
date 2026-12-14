@@ -2,6 +2,7 @@ import type { Persona } from './consultas.ts'
 import type { Contacto, Nota } from './contactos.ts'
 import type { Calendario, Sincronizacion } from './calendario.ts'
 import type { Asistente, Evento, NotaReunion, Ocupado } from './eventos.ts'
+import type { ValorDelDolar } from './dolar.ts'
 import type { Gasto, Pago, Parte, Rendicion } from './gastos.ts'
 import type { Asignado, Tarea } from './estadoTareas.ts'
 import type { Interesado, Tema } from './intereses.ts'
@@ -278,9 +279,9 @@ export function gastosDeMaqueta(): DatosGastos {
     // Dentro de un día, el primero de la lista es el último anotado
     gastos: ejemplos.map(([id, fecha, titulo, categoria, monto, pago, division, , boleta], i) => {
       const cuando = `${fecha}T${String(23 - i).padStart(2, '0')}:00:00Z`
-      return { id, titulo, categoria, monto, fecha, pagado_por: pago, division, boleta: boleta ?? null, boleta_por: boleta ? pago : null, creado_por: pago, creado_en: cuando, cambiado_en: cuando, borrado_en: null }
+      return { id, titulo, categoria, monto, fecha, pagado_por: pago, division, boleta: boleta ?? null, boleta_por: boleta ? pago : null, creado_por: pago, creado_en: cuando, cambiado_en: cuando, borrado_en: null, pesos: null, dolar: null, dolar_a_mano: false }
     }),
-    partes: ejemplos.flatMap(([gasto, , , , , , , partes]) => partes.map(([persona, monto]) => ({ gasto, persona, monto }))),
+    partes: ejemplos.flatMap(([gasto, , , , , , , partes]) => partes.map(([persona, monto]) => ({ gasto, persona, monto, pesos: null }))),
     pagos: [],
     rendiciones: [{ gasto: 'cafe-laura', persona: YO, marcado_en: '2027-01-12T21:00:00Z' }],
   }
@@ -289,6 +290,16 @@ export function gastosDeMaqueta(): DatosGastos {
 
 export function cambiarGastosDeMaqueta(cambiar: (datos: DatosGastos) => DatosGastos) {
   cuentas = cambiar(gastosDeMaqueta())
+}
+
+// El dólar de cada día, como lo trae mindicador.cl: el de los días de la maqueta y el de fin del año anterior. De
+// otros años no hay (así se ve qué pasa cuando no se puede traer).
+export function dolarDeMaqueta(año: number): ValorDelDolar[] {
+  const series: Record<number, [string, number][]> = {
+    2027: [['2027-01-12', 95_000], ['2027-01-11', 94_850], ['2027-01-08', 94_620], ['2027-01-07', 94_500], ['2027-01-06', 94_300], ['2027-01-05', 94_180]],
+    2026: [['2026-12-30', 94_010], ['2026-12-29', 93_980]],
+  }
+  return (series[año] ?? []).map(([fecha, centavos]) => ({ fecha, centavos }))
 }
 
 // Una boleta dibujada, para ver la foto sin subir nada
