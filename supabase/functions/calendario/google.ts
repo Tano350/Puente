@@ -14,6 +14,10 @@ export type EventoGoogle = {
   start?: HoraGoogle
   end?: HoraGoogle
   transparency?: string
+  // default, public, private o confidential
+  visibility?: string
+  // Si es una repetición, el id del evento que se repite (la serie)
+  recurringEventId?: string
   attendees?: unknown[]
   extendedProperties?: { private?: Record<string, string> }
 }
@@ -29,8 +33,12 @@ export type CuerpoGoogle = {
   extendedProperties: { private: { puente: string } }
 }
 
-// Un calendario de la lista de quien administra, con el permiso que tiene sobre él (owner, writer, reader o freeBusyReader)
-export type CalendarioGoogle = { id: string; summary?: string; summaryOverride?: string; accessRole?: string }
+// Un calendario de la lista de quien administra, con el permiso que tiene sobre él (owner, writer, reader o freeBusyReader).
+// primary: el calendario principal de la cuenta, cuyo id es el correo de la cuenta.
+export type CalendarioGoogle = { id: string; summary?: string; summaryOverride?: string; accessRole?: string; primary?: boolean }
+
+// Un rato ocupado de un calendario de "solo libre u ocupado": solo las horas, en ISO
+export type BloqueGoogle = { inicio: string; fin: string }
 
 // El cliente OAuth (el mismo de "Entrar con Google") y el permiso de quien administra
 export type Acceso = { client_id: string; client_secret: string; refresh_token: string }
@@ -41,6 +49,8 @@ export const RECONECTAR = 'Hay que volver a conectar Google Calendar.'
 const TOKEN = 'https://oauth2.googleapis.com/token'
 const API = 'https://www.googleapis.com/calendar/v3'
 const SIN_AVISOS = { sendUpdates: 'none' }
+// freeBusy se pregunta de a tramos de 30 días: Google limita el rango de cada consulta
+export const TRAMO = 30 * 86_400_000
 
 // Un error de Google con un mensaje corto que se puede mostrar: nunca lleva claves ni tokens
 export class ErrorGoogle extends Error {
@@ -68,8 +78,9 @@ export function google(token: string, pedir: Pedir = fetch) {
   const eventos = (calendario: string, id?: string) => `${API}/calendars/${encodeURIComponent(calendario)}/events${id ? `/${encodeURIComponent(id)}` : ''}`
 
   // Llama a Google y siempre lee la respuesta completa
-  async function llamar(metodo: string, url: string, consulta: Record<string, string>, cuerpo?: CuerpoGoogle) {
-    const respuesta = await pedir(`${url}?${new URLSearchParams(consulta)}`, {
+  async function llamar(metodo: string, url: string, consulta: Record<string, string>, cuerpo?: object) {
+    const q = new URLSearchParams(consulta).toString()
+    const respuesta = await pedir(q ? `${url}?${q}` : url, {
       method: metodo,
       headers: cuerpo ? { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' } : { Authorization: `Bearer ${token}` },
       body: cuerpo ? JSON.stringify(cuerpo) : undefined,
@@ -120,10 +131,53 @@ export function google(token: string, pedir: Pedir = fetch) {
       const r = await llamar('DELETE', eventos(calendario, id), SIN_AVISOS)
       if (!noEsta(r.estado)) exigir(r, 'borrar un evento') // si ya no estaba, no hay nada que hacer
     },
+
+    // Deja un evento (o toda la serie, con el id de la serie) como privado o con la visibilidad de siempre, sin cambiar
+    // nada más, y dice si era una serie (lo que se repite). Si Google no deja (403) o ya no está (404 o 410), el error
+    // lleva ese estado.
+    async visibilidad(calendario: string, id: string, privado: boolean): Promise<{ serie: boolean }> {
+      const r = await llamar('PATCH', eventos(calendario, id), SIN_AVISOS, { visibility: privado ? 'private' : 'default' })
+      const datos = exigir(r, privado ? 'marcar un evento como privado' : 'quitarle lo privado a un evento') as { recurrence?: unknown } | null
+      return { serie: Array.isArray(datos?.recurrence) && datos.recurrence.length > 0 }
+    },
+
+    // Cuándo está ocupado un calendario de "solo libre u ocupado": solo bloques, sin ids ni títulos. Se pregunta de a
+    // tramos y lo que queda cortado entre dos tramos se vuelve a juntar. Si Google no deja preguntar, el error lleva 403.
+    async ocupado(calendario: string, desde: string, hasta: string): Promise<BloqueGoogle[]> {
+      const que = 'ver cuándo está ocupado un calendario'
+      const fin = Date.parse(hasta)
+      const bloques: { inicio: number; fin: number }[] = []
+      for (let inicio = Date.parse(desde); inicio < fin; inicio += TRAMO) {
+        const consulta = { timeMin: isoMs(inicio), timeMax: isoMs(Math.min(inicio + TRAMO, fin)), items: [{ id: calendario }] }
+        const datos = exigir(await llamar('POST', `${API}/freeBusy`, {}, consulta), que) as {
+          calendars?: Record<string, { busy?: { start?: unknown; end?: unknown }[]; errors?: { reason?: string }[] }>
+        } | null
+        const suyo = datos?.calendars?.[calendario]
+        if (!suyo) throw new ErrorGoogle(502, `Google respondió sin datos al ${que}`)
+        // Un error de ese calendario (por ejemplo, ya no está) no se toma por "libre"
+        if (suyo.errors?.length) {
+          const razon = String(suyo.errors[0]?.reason ?? 'error').slice(0, 100)
+          throw new ErrorGoogle(razon === 'notFound' ? 404 : 502, `Google no dijo cuándo está ocupado un calendario: ${razon}`)
+        }
+        for (const b of suyo.busy ?? []) {
+          const [i, f] = [typeof b.start === 'string' ? Date.parse(b.start) : NaN, typeof b.end === 'string' ? Date.parse(b.end) : NaN]
+          if (!Number.isNaN(i) && !Number.isNaN(f) && f > i) bloques.push({ inicio: i, fin: f })
+        }
+      }
+      bloques.sort((a, b) => a.inicio - b.inicio || a.fin - b.fin)
+      const juntos: { inicio: number; fin: number }[] = []
+      for (const b of bloques) {
+        const ultimo = juntos[juntos.length - 1]
+        if (ultimo && b.inicio <= ultimo.fin) ultimo.fin = Math.max(ultimo.fin, b.fin)
+        else juntos.push({ ...b })
+      }
+      return juntos.map((b) => ({ inicio: isoMs(b.inicio), fin: isoMs(b.fin) }))
+    },
   }
 }
 
 const noEsta = (estado: number) => estado === 404 || estado === 410
+const isoMs = (ms: number) => new Date(ms).toISOString().replace('.000Z', 'Z')
 
 async function leerJson(respuesta: Response): Promise<unknown> {
   const texto = await respuesta.text()

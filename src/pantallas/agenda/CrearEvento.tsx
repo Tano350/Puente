@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { BotonBorde, BotonPrincipal, Hoja, TituloHoja } from '../../componentes/Controles.tsx'
+import { BotonBorde, BotonPrincipal, FilaInterruptor, Hoja, TituloHoja } from '../../componentes/Controles.tsx'
 import { Icono } from '../../componentes/Icono.tsx'
 import { SinConexion } from '../../componentes/SinConexion.tsx'
 import { useConectado } from '../../datos/conexion.ts'
@@ -123,7 +123,7 @@ function Formulario({ computador, desdeContacto, dia, editando, onCerrar, onCrea
     let listo: { clase: 'evento'; evento: Evento } | { clase: 'ocupado'; id: string }
     try {
       if (borrador.clase === 'ocupado') {
-        const rato = await marcarOcupado({ titulo, ...rango })
+        const rato = await marcarOcupado({ titulo, ...rango, privado: borrador.privado })
         listo = { clase: 'ocupado', id: rato.id }
       } else {
         creado.current ??= await crearEvento(yo.id, { ...datosDe(borrador, rango), contacto: desdeContacto?.id ?? null })
@@ -271,7 +271,12 @@ function Formulario({ computador, desdeContacto, dia, editando, onCerrar, onCrea
           <textarea id="crear-notas" className={estilos.notas} rows={2} value={borrador.notas} placeholder={t.notasEjemplo} onChange={(e) => cambiar({ notas: e.target.value })} />
         </>
       ) : (
-        <p className={estilos.nota}>{t.grupoVera}</p>
+        <div className={estilos.privado}>
+          <FilaInterruptor etiqueta={textos.agenda.privado.privado} activo={borrador.privado} onCambio={(privado) => cambiar({ privado })} />
+          <p className={estilos.nota}>
+            {borrador.privado ? textos.agenda.privado.grupoSoloVe : borrador.titulo.trim() ? textos.agenda.privado.grupoVeTitulo(borrador.titulo.trim()) : textos.agenda.privado.loQueEscribas}
+          </p>
+        </div>
       )}
     </>
   )

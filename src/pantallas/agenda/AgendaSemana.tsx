@@ -20,7 +20,7 @@ type Props = {
 }
 
 // Las 7 columnas con horas. Lo tuyo va lleno, lo de los demás con borde y lo siguiente a lo que vas en acento.
-// Tocar un día lo abre en la vista Día; tocar un rato ocupado abre su hoja.
+// Tocar un día lo abre en la vista Día; tocar un rato ocupado tuyo abre su hoja (lo de Google no se abre).
 export function AgendaSemana({ dias, piezas, computador, chile, hoy, ahora, soloVoy, elegido, onAbrir, onDia }: Props) {
   const textos = useTextos()
   const tv = textos.agenda.vista
@@ -45,26 +45,28 @@ export function AgendaSemana({ dias, piezas, computador, chile, hoy, ahora, solo
       width: `calc(${100 / columnas}% - 2 * var(--margen))`,
     }
     const desde = hora(p.inicio)
-    if (p.tipo === 'ocupado')
+    if (p.tipo === 'ocupado') {
+      const dentro = computador && (
+        <>
+          <span className={estilos.bloqueHora}>{desde}</span>
+          <span className={estilos.bloqueTitulo}>{p.titulo}</span>
+        </>
+      )
+      const etiqueta = textos.agenda.rato.ocupadoDe(p.titulo, desde, hora(p.fin))
+      // Lo de tu Google Calendar no se abre: su candado está en el Día
+      const rato = p.ocupado
+      if (!rato)
+        return (
+          <span key={p.id} role="img" className={estilos.ocupado} style={lugar} aria-label={etiqueta} data-pasada={p.pasada} data-fijo>
+            {dentro}
+          </span>
+        )
       return (
-        <button
-          key={p.id}
-          type="button"
-          className={estilos.ocupado}
-          style={lugar}
-          aria-label={textos.agenda.rato.ocupadoDe(p.titulo, desde, hora(p.fin))}
-          aria-haspopup="dialog"
-          data-pasada={p.pasada}
-          onClick={() => setRato(p.ocupado)}
-        >
-          {computador && (
-            <>
-              <span className={estilos.bloqueHora}>{desde}</span>
-              <span className={estilos.bloqueTitulo}>{p.titulo}</span>
-            </>
-          )}
+        <button key={p.id} type="button" className={estilos.ocupado} style={lugar} aria-label={etiqueta} aria-haspopup="dialog" data-pasada={p.pasada} onClick={() => setRato(rato)}>
+          {dentro}
         </button>
       )
+    }
     const sitio = computador && largo >= 80 ? lugarYCiudad(p.evento) : ''
     // En un bloque corto la rejilla ya marca la hora: va solo el nombre, hasta en dos líneas.
     // En uno largo van la hora y el nombre (en el celular, el nombre en las líneas que caben bajo la hora)

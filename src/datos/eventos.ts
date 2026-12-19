@@ -296,7 +296,9 @@ export async function libres(desde: string, hasta: string, tema: string | null =
 }
 
 // ---------- Ratos ocupados (solo en Puente) ----------
-export async function marcarOcupado(rato: Omit<TablesInsert<'ocupados'>, 'persona'>): Promise<Ocupado> {
+// El grupo ve el título, salvo que sea privado (entonces ve «Ocupado»). Siempre se manda si es privado: en la base parte
+// en sí, por si llega uno desde una app sin actualizar.
+export async function marcarOcupado(rato: Omit<TablesInsert<'ocupados'>, 'persona' | 'privado'> & { privado: boolean }): Promise<Ocupado> {
   let creado: Ocupado
   if (import.meta.env.DEV && modoMaqueta) {
     const datos = datosDeMaqueta()
@@ -307,8 +309,20 @@ export async function marcarOcupado(rato: Omit<TablesInsert<'ocupados'>, 'person
     if (error) throw error
     creado = data
   }
-  await recargar('ocupados')
+  await recargar('ocupados', 'agendas')
   return creado
+}
+
+// Privado o no: el grupo ve «Ocupado» o el título
+export async function marcarRatoPrivado(id: string, privado: boolean): Promise<void> {
+  if (import.meta.env.DEV && modoMaqueta) {
+    const datos = datosDeMaqueta()
+    datos.ocupados = datos.ocupados.map((o) => (o.id === id ? { ...o, privado } : o))
+  } else {
+    const { error } = await supabase.from('ocupados').update({ privado }).eq('id', id)
+    if (error) throw error
+  }
+  await recargar('ocupados', 'agendas')
 }
 
 export async function borrarOcupado(id: string): Promise<void> {
@@ -319,7 +333,7 @@ export async function borrarOcupado(id: string): Promise<void> {
     const { error } = await supabase.from('ocupados').delete().eq('id', id)
     if (error) throw error
   }
-  await recargar('ocupados')
+  await recargar('ocupados', 'agendas')
 }
 
 // ---------- Notas de reunión: qué aprendiste y qué sigue (una por persona y evento) ----------

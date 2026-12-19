@@ -9,7 +9,8 @@ import { puedeCambiar, seAgenda } from './contactos.ts'
 // Agenda: eventos, quiénes van (y la lista de espera), tus ratos ocupados y las notas de reunión.
 // Como en la app (src/datos/eventos.ts y src/pantallas/agenda/): la misma función de la base o la misma tabla, con los
 // mismos argumentos. Lo que la base ya revisa (quién organiza, cupos, que estés allá ese día…) lo dice ella misma, con
-// un mensaje para la persona. Nada de Google Calendar ni de administrar, y nunca salen correos ni fotos.
+// un mensaje para la persona. Nada de Google Calendar ni de administrar, y nunca salen correos ni fotos. De la agenda de los demás
+// solo salen sus ratos ocupados (agendas() ya deja afuera lo de Google si el pase es de una IA).
 
 type Evento = Tables<'eventos'>
 type Asistente = Tables<'asistentes'>
@@ -21,6 +22,8 @@ const MODOS = ['para_todos', 'con_cupo', 'cerrado'] as const
 // Lo más que se mira de una vez en ver_agenda: los eventos y sus notas caben en una respuesta
 const MAX_DIAS = 92
 const DIAS_POR_OMISION = 28
+// agendas() de la base acepta como mucho 45 días de una vez
+const MAX_MS_AGENDAS = 45 * 24 * 3600 * 1000
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -109,7 +112,7 @@ export const eventos: Herramienta[] = [
     nombre: 'ver_agenda',
     titulo: 'Ver la agenda',
     descripcion:
-      'La Agenda: los eventos no cancelados de un rango de días (por omisión, desde hoy y 4 semanas) con tipo, horas, lugar, notas, quién organiza, modo (para_todos, con_cupo con sus cupos, o cerrado: solo van los que suma quien organiza), quiénes van y quiénes esperan en la lista de espera (en orden), cómo estás tú (va, en_espera o no), el contacto o el grupo si tiene y las notas de reunión. También tus ratos ocupados del rango. Aquí salen los id de los eventos y de los ratos ocupados para las demás herramientas. Las horas están en California (o en Chile, con zona).',
+      'La Agenda: los eventos no cancelados de un rango de días (por omisión, desde hoy y 4 semanas) con tipo, horas, lugar, notas, quién organiza, modo (para_todos, con_cupo con sus cupos, o cerrado: solo van los que suma quien organiza), quiénes van y quiénes esperan en la lista de espera (en orden), cómo estás tú (va, en_espera o no), el contacto o el grupo si tiene y las notas de reunión. También tus ratos ocupados del rango (con privado) y los ratos ocupados de los demás en ese rango, con su nombre, las horas y el título o «Ocupado» si es privado o si esa persona aún no toca «Entendido» en el aviso de la Agenda de la app; de lo de Google Calendar de nadie sale nada. Los ratos de los demás cubren como mucho 45 días desde el primero (si pides más, lo dice en ratos_de_los_demas_hasta). Aquí salen los id de los eventos y de los ratos ocupados para las demás herramientas. Las horas están en California (o en Chile, con zona).',
     tipo: 'leer',
     entrada: {
       desde: z.string().optional().describe('Primer día, AAAA-MM-DD (por omisión, hoy)'),
@@ -127,12 +130,18 @@ export const eventos: Herramienta[] = [
       const hasta = momento(sumarDias(ultimo, 1), '00:00', zona)
 
       const yo = await ctx.yo()
-      const [lista, ocupados] = await Promise.all([
+      // La base mira como mucho 45 días de los ratos de los demás: si el rango es más largo, se recorta
+      const tope = new Date(Date.parse(desde) + MAX_MS_AGENDAS).toISOString()
+      const recortado = Date.parse(hasta) > Date.parse(tope)
+      const [lista, ocupados, deLosDemas] = await Promise.all([
         ctx.base.from('eventos').select('*').is('cancelado_en', null).lt('inicio', hasta).gt('fin', desde).order('inicio'),
         ctx.base.from('ocupados').select('*').eq('persona', yo.id).lt('inicio', hasta).gt('fin', desde).order('inicio'),
+        ctx.base.rpc('agendas', { desde, hasta: recortado ? tope : hasta }),
       ])
       const eventosDelRango = sinError(lista)
       const ratos = sinError(ocupados)
+      // Solo los ratos de otras personas: lo tuyo ya sale arriba y lo de Google no es para las IA
+      const ratosDeOtros = (sinError(deLosDemas) ?? []).filter((r) => r.origen === 'rato' && r.persona !== yo.id)
 
       const ids = eventosDelRango.map((e) => e.id)
       const pasados = eventosDelRango.filter((e) => Date.parse(e.fin) < ahora.getTime()).map((e) => e.id)
@@ -184,7 +193,11 @@ export const eventos: Herramienta[] = [
         desde: primero,
         hasta: ultimo,
         eventos: salida.map(compacto),
-        ratos_ocupados: ratos.map((o) => ({ id: o.id, titulo: o.titulo, empieza: enZona(o.inicio, zona), termina: enZona(o.fin, zona) })),
+        ratos_ocupados: ratos.map((o) => ({ id: o.id, titulo: o.titulo, privado: o.privado, empieza: enZona(o.inicio, zona), termina: enZona(o.fin, zona) })),
+        ratos_ocupados_de_los_demas: await Promise.all(
+          ratosDeOtros.map(async (r) => ({ persona: await ctx.quien(r.persona), titulo: r.titulo ?? 'Ocupado', empieza: enZona(r.inicio, zona), termina: enZona(r.fin, zona) })),
+        ),
+        ratos_de_los_demas_hasta: recortado ? diaEn(tope, zona) : undefined,
       }
     },
   }),
@@ -467,12 +480,13 @@ export const eventos: Herramienta[] = [
     nombre: 'crear_rato_ocupado',
     titulo: 'Marcar un rato ocupado',
     descripcion:
-      'Anota un rato en que no estás libre (algo tuyo, fuera de los eventos). Solo lo ves tú; al grupo solo le sirve para contar quiénes tienen libre una hora al crear un evento. Horas como "2027-01-12 18:30" en California (o en Chile, con zona). Devuelve el id, para borrarlo con borrar_rato_ocupado.',
+      'Anota un rato en que no estás libre (algo tuyo, fuera de los eventos). El grupo ve el título, salvo que sea privado: entonces ve «Ocupado». Mientras la persona no toque «Entendido» en el aviso de la Agenda de la app, el grupo ve todo lo suyo como «Ocupado». Horas como "2027-01-12 18:30" en California (o en Chile, con zona). Devuelve el id, para cambiarlo con marcar_rato_privado o borrarlo con borrar_rato_ocupado.',
     tipo: 'cambiar',
     entrada: {
       titulo: z.string().max(200).describe('Qué haces en ese rato'),
       inicio: z.string().describe('Cuándo empieza: "2027-01-12 18:30"'),
       fin: z.string().describe('Cuándo termina: "2027-01-12 19:30"'),
+      privado: z.boolean().optional().describe('true para que el grupo vea solo «Ocupado» (por omisión, false)'),
       zona: ZONA,
     },
     correr: async (args, ctx) => {
@@ -482,8 +496,23 @@ export const eventos: Herramienta[] = [
       const inicio = leerMomento(args.inicio, zona, 'el inicio')
       const fin = leerMomento(args.fin, zona, 'el término')
       if (Date.parse(fin) <= Date.parse(inicio)) throw new Problema('El término tiene que ser después del inicio.')
-      const creado = sinError(await ctx.base.from('ocupados').insert({ titulo, inicio, fin }).select('*').single())
-      return { listo: true, rato_ocupado: { id: creado.id, titulo: creado.titulo, empieza: enZona(creado.inicio, zona), termina: enZona(creado.fin, zona) } }
+      const creado = sinError(await ctx.base.from('ocupados').insert({ titulo, inicio, fin, privado: args.privado ?? false }).select('*').single())
+      return { listo: true, rato_ocupado: { id: creado.id, titulo: creado.titulo, privado: creado.privado, empieza: enZona(creado.inicio, zona), termina: enZona(creado.fin, zona) } }
+    },
+  }),
+
+  herramienta({
+    nombre: 'marcar_rato_privado',
+    titulo: 'Marcar un rato ocupado como privado',
+    descripcion:
+      'Cambia si uno de tus ratos ocupados es privado: el grupo lo ve como «Ocupado» en vez de con su título. El id sale de ver_agenda (ratos_ocupados) o de crear_rato_ocupado.',
+    tipo: 'cambiar',
+    entrada: { rato: z.string().describe('Id del rato ocupado'), privado: z.boolean().describe('true para que sea privado, false para que el grupo vea el título') },
+    correr: async (args, ctx) => {
+      const id = idDe(args.rato, 'un rato ocupado', 'ver_agenda')
+      const cambiados = sinError(await ctx.base.from('ocupados').update({ privado: args.privado }).eq('id', id).select('id'))
+      if (cambiados.length === 0) throw new Problema('No encontré ese rato ocupado entre los tuyos.')
+      return { listo: true, rato: id, privado: args.privado }
     },
   }),
 

@@ -68,6 +68,31 @@ test.describe('Tu perfil', () => {
     await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#1E242C')
   })
 
+  test('Tu calendario va después de Tus fechas, la ven todos y abre los pasos', async ({ page }) => {
+    await abrir(page, MIEMBRO)
+    await irAlPerfil(page)
+    const fechas = page.getByRole('button', { name: new RegExp(`^${es.fechas.titulo}`) })
+    const fila = page.getByRole('button', { name: new RegExp(`^${es.tuCalendario.titulo}`) })
+    await expect(fila).toContainText(es.tuCalendario.estados.listo)
+    // Va justo después de «Tus fechas»
+    const [yFechas, yFila] = [(await fechas.boundingBox())?.y ?? 0, (await fila.boundingBox())?.y ?? 0]
+    expect(yFila).toBeGreaterThan(yFechas)
+    expect(yFila - yFechas).toBeLessThan(80)
+    await fila.click()
+    await expect(page.getByRole('heading', { name: es.tuCalendario.titulo, level: 1 })).toBeVisible()
+    await expect(page.getByRole('button', { name: p.titulo, exact: true })).toBeVisible()
+  })
+
+  test('Tu calendario, mientras falta algo, resalta el valor', async ({ page }) => {
+    await abrir(page, `${LISTA}&calendario=permiso`)
+    await irAlPerfil(page)
+    const valor = page.getByRole('button', { name: new RegExp(`^${es.tuCalendario.titulo}`) }).getByText(es.tuCalendario.estados.permiso)
+    await expect(valor).toBeVisible()
+    const resaltado = await valor.evaluate((el) => getComputedStyle(el).color)
+    const normal = await page.getByRole('button', { name: new RegExp(`^${es.fechas.titulo}`) }).locator('span').nth(1).evaluate((el) => getComputedStyle(el).color)
+    expect(resaltado).not.toBe(normal)
+  })
+
   test('quien administra ve Invitados y puede abrirlos', async ({ page }) => {
     await abrir(page, LISTA)
     await irAlPerfil(page)

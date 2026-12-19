@@ -97,6 +97,15 @@
   background: var(--apagado);
 }
 
+/* Lo ocupado: la tuerca rayada, sin punto */
+[data-tuerca='ocupado'] .tuerca {
+  background: repeating-linear-gradient(135deg, var(--tinta) 0 2px, transparent 2px 4.5px);
+}
+
+[data-tuerca='ocupado'] .hueco {
+  display: none;
+}
+
 [data-tuerca='proxima'] .tuerca {
   left: 1px;
   top: 1px;
@@ -453,4 +462,63 @@ button.filaPc {
 
 .temaPc svg {
   flex: none;
+}
+
+/* ---------- El candado de lo tuyo: abierto, el grupo ve el título; relleno y cerrado, «Privado» ---------- */
+.candado {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin: -9px -4px -9px 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--sec);
+  cursor: pointer;
+}
+
+/* Se ve de 40 x 36 y se toca en 44 */
+.candado::before {
+  content: '';
+  position: absolute;
+  inset: 4px 2px;
+  border-radius: 8px;
+}
+
+.candado svg {
+  position: relative;
+}
+
+.candado[aria-checked='true'] {
+  color: var(--tinta);
+}
+
+.candado[aria-checked='true']::before {
+  background: var(--interruptor);
+}
+
+.candado[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Computador: el candado va encima de la fila, a la derecha */
+.conCandadoPc {
+  position: relative;
+}
+
+.conCandadoPc .filaPc {
+  padding-right: 56px;
+}
+
+.conCandadoPc .candado {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  margin: 0;
 }

@@ -1,0 +1,286 @@
+/* Tu calendario: dos pasos en una tarjeta y, debajo, lo que verá el grupo */
+.pantalla {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.desplazable {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 24px 20px 24px;
+}
+
+.volver {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: -8px;
+}
+
+.contenido {
+  margin-top: 12px;
+}
+
+.pasos {
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--regla);
+  border-radius: 12px;
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.paso {
+  padding: 16px 14px;
+}
+
+.paso + .paso {
+  border-top: 1px solid var(--borde);
+}
+
+/* El paso que todavía no toca: apagado */
+.paso[data-estado='apagado'] {
+  color: var(--sec);
+}
+
+.cabeza {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cabezaTexto {
+  flex: 1;
+  min-width: 0;
+}
+
+.pasoTitulo {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.sub {
+  font-size: 15px;
+  line-height: 20px;
+  color: var(--sec);
+}
+
+.marca {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.marca[data-hecho='true'] {
+  border-color: var(--acento);
+  background: var(--acento);
+  color: var(--sobre);
+}
+
+.soloLector {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.cambiar {
+  flex: none;
+  height: 44px;
+  margin: -8px -6px -8px 0;
+  padding: 0 6px;
+  border: none;
+  background: transparent;
+  color: var(--acento);
+  font-size: 17px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.cuerpo {
+  margin-top: 14px;
+  padding-left: 44px;
+}
+
+.enGoogle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 22px;
+}
+
+.texto {
+  margin: 0;
+  font-size: 16px;
+  line-height: 22px;
+}
+
+.puntos {
+  margin: 10px 0 0;
+  padding: 0 0 0 20px;
+  font-size: 16px;
+  line-height: 22px;
+}
+
+.puntos li + li {
+  margin-top: 10px;
+}
+
+.puntos li::marker {
+  color: var(--sec);
+}
+
+/* El correo de Puente, con su botón para copiarlo */
+.correo {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  margin-top: 8px;
+  padding: 0 4px 0 12px;
+  border-radius: 8px;
+  background: var(--fondo);
+}
+
+.correoTexto {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: break-word;
+  font-size: 16px;
+  line-height: 22px;
+}
+
+.copiar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.google {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 50px;
+  margin-top: 16px;
+  border-radius: 6px;
+  background: var(--acento);
+  color: var(--sobre);
+  font-family: var(--letra-titulo);
+  font-weight: 700;
+  font-size: 19px;
+  text-decoration: none;
+}
+
+.loNota {
+  margin: 8px 0 0;
+  font-size: 15px;
+  line-height: 20px;
+  color: var(--sec);
+}
+
+/* La lista de calendarios libres */
+.lista {
+  border: 1px solid var(--regla);
+  border-radius: 10px;
+  background: var(--fondo);
+  overflow: hidden;
+}
+
+.opcion {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 14px;
+  font-size: 17px;
+  line-height: 24px;
+  cursor: pointer;
+}
+
+.opcion + .opcion {
+  border-top: 1px solid var(--borde);
+}
+
+.opcion[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.radio {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  border: 1.5px solid var(--sec);
+  border-radius: 50%;
+  background: transparent;
+  appearance: none;
+  cursor: inherit;
+}
+
+.radio:checked {
+  border: 8px solid var(--acento);
+  background: var(--sobre);
+}
+
+.opcion:has(:focus-visible) {
+  outline: 2px solid var(--acento);
+  outline-offset: -2px;
+}
+
+.enlace {
+  height: 44px;
+  margin-top: 6px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--acento);
+  font-size: 16px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.nota {
+  margin: 14px 0 0;
+  font-size: 16px;
+  line-height: 22px;
+  color: var(--sec);
+}
+
+@media (min-width: 1024px) {
+  .desplazable {
+    padding: 28px 32px 32px;
+  }
+
+  .volver {
+    margin-top: 0;
+  }
+
+  .contenido {
+    max-width: 560px;
+  }
+}

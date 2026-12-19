@@ -1,8 +1,9 @@
 // El cruce entre la Agenda de Puente y el calendario "The Bridge" de cada uno. Recibe lo que hay en la base y lo leído
 // de Google y devuelve qué hacer; no toca la red ni la base, así que se prueba solo.
 // Puente manda: cada uno tiene en su calendario una copia de cada evento al que va, igual a lo que dice Puente.
-// De esos calendarios solo se guarda cuándo está ocupado cada uno, sin títulos ni detalles. Si nada cambió, no hace nada.
-import type { CalendarioGoogle, CuerpoGoogle, EventoGoogle, HoraGoogle } from './google.ts'
+// De esos calendarios se guarda cuándo está ocupado cada uno, con el id y el título de cada cosa, salvo lo privado (en
+// Google o marcado «Privado» en Puente): de eso nunca se guarda el título. Si nada cambió, no hace nada.
+import type { BloqueGoogle, CalendarioGoogle, CuerpoGoogle, EventoGoogle, HoraGoogle } from './google.ts'
 
 // Solo se cruza lo que cae en esta ventana, con los mismos bordes que usa Google al listar
 export const DESDE = '2026-12-01T00:00:00Z'
@@ -46,7 +47,15 @@ export type CambiosDeCalendarios = {
   borrados: string[] // ya no aparecen y no tienen dueño
 }
 export type Rato = { inicio: string; fin: string }
-export type Ocupado = Rato & { persona: string }
+// Lo ocupado en el calendario de Google de alguien. evento: el id en Google (null en un bloque de "solo libre u ocupado");
+// serie: el del evento que se repite, si es una repetición. titulo: null si es privado en Google o en Puente.
+// privado_en_google: Google lo tiene como privado o no da sus detalles.
+export type RatoGoogle = Rato & { evento: string | null; serie: string | null; titulo: string | null; privado_en_google: boolean }
+export type Ocupado = RatoGoogle & { persona: string }
+// Lo marcado «Privado» en Puente: por calendario, los ids marcados (el de la serie si se repite, o el del evento)
+export type Privados = Map<string, Set<string>>
+// Los títulos se guardan hasta este largo
+export const MAX_TITULO = 200
 
 export type Operacion =
   // En el calendario de alguien, siempre sin avisarle a nadie
@@ -54,7 +63,7 @@ export type Operacion =
   | { tipo: 'actualizar'; calendario: string; googleId: string; cuerpo: CuerpoGoogle }
   | { tipo: 'borrar'; calendario: string; googleId: string }
   // En Puente: los ratos ocupados de alguien se reemplazan todos juntos
-  | { tipo: 'ocupados'; persona: string; ratos: Rato[] }
+  | { tipo: 'ocupados'; persona: string; ratos: RatoGoogle[] }
 
 export type Entrada = {
   eventos: Evento[]
@@ -62,35 +71,47 @@ export type Entrada = {
   calendarios: CalendarioDe[]
   ocupados: Ocupado[] // lo que ya está en public.ocupados_google
   listas: Map<string, EventoGoogle[]> // lo leído de cada calendario; si falta uno, no se pudo leer y queda como estaba
+  // Lo leído con freeBusy de los de "solo libre u ocupado"; si falta uno, queda como estaba (si Google no deja, viene vacío)
+  bloques?: Map<string, BloqueGoogle[]>
+  privados?: Privados // lo marcado «Privado» en Puente
+  soloOcupados?: boolean // la vuelta corta: solo los ratos ocupados, sin tocar las copias
   ventana?: Ventana // lo que se cruza; sin ella, DESDE–HASTA
 }
 
 // Con permiso de dueño o para hacer cambios, Puente pone ahí las copias; con permiso solo para ver, únicamente lee cuándo
-// está ocupado (las copias que ya estén se dejan como están). Con "solo libre u ocupado", events.list no sirve: se salta.
+// está ocupado (las copias que ya estén se dejan como están). Con "solo libre u ocupado", events.list no sirve: se
+// pregunta a freeBusy, que da solo bloques.
 export const seLee = (permiso: string) => permiso === 'owner' || permiso === 'writer' || permiso === 'reader'
 export const seEscribe = (permiso: string) => permiso === 'owner' || permiso === 'writer'
 
-export function cruzar({ eventos, van, calendarios, ocupados, listas, ventana = { desde: DESDE, hasta: HASTA } }: Entrada): Operacion[] {
+export function cruzar({ eventos, van, calendarios, ocupados, listas, bloques = new Map(), privados = new Map(), soloOcupados = false, ventana = { desde: DESDE, hasta: HASTA } }: Entrada): Operacion[] {
   const ops: Operacion[] = []
   const vigentes = new Map(eventos.filter((e) => enVentana(e, ventana)).map((e) => [e.id, e]))
   for (const { persona, google_id: calendario, permiso } of calendarios) {
-    const lista = listas.get(calendario)
-    if (!lista || !seLee(permiso)) continue
-    // 1. Una copia de cada evento al que va, tal como lo dice Puente
-    if (seEscribe(permiso)) {
-      const suyos = new Map<string, Evento>()
-      for (const v of van) {
-        const e = vigentes.get(v.evento)
-        if (e && v.persona === persona) suyos.set(e.id, e)
+    let ratos: RatoGoogle[]
+    if (seLee(permiso)) {
+      const lista = listas.get(calendario)
+      if (!lista) continue
+      // 1. Una copia de cada evento al que va, tal como lo dice Puente
+      if (seEscribe(permiso) && !soloOcupados) {
+        const suyos = new Map<string, Evento>()
+        for (const v of van) {
+          const e = vigentes.get(v.evento)
+          if (e && v.persona === persona) suyos.set(e.id, e)
+        }
+        ops.push(...copias(calendario, lista, suyos))
       }
-      ops.push(...copias(calendario, lista, suyos))
+      ratos = ratosOcupados(lista, privados.get(calendario))
+    } else {
+      const suyos = bloques.get(calendario)
+      if (!suyos) continue
+      ratos = ratosDeBloques(suyos)
     }
     // 2. Cuándo está ocupado según su calendario; se reescribe solo si cambió
-    const ratos = ratosOcupados(lista)
     if (huella(ratos) !== huella(ocupados.filter((o) => o.persona === persona))) ops.push({ tipo: 'ocupados', persona, ratos })
   }
-  // Quien ya no tiene un calendario que se pueda leer deja de tener ratos ocupados de Google
-  const conCalendario = new Set(calendarios.filter((c) => seLee(c.permiso)).map((c) => c.persona))
+  // Quien ya no tiene un calendario asignado deja de tener ratos ocupados de Google
+  const conCalendario = new Set(calendarios.map((c) => c.persona))
   for (const persona of new Set(ocupados.map((o) => o.persona))) {
     if (!conCalendario.has(persona)) ops.push({ tipo: 'ocupados', persona, ratos: [] })
   }
@@ -135,18 +156,49 @@ export function aGoogle(e: Evento): CuerpoGoogle {
 }
 
 // Lo que bloquea tiempo en un calendario: no las copias de Puente, no lo cancelado, no lo marcado como disponible.
-// Lo de todo el día cuenta como días enteros de California.
-export function ratosOcupados(lista: EventoGoogle[]): Rato[] {
-  const ratos = new Map<string, Rato>()
+// Lo de todo el día cuenta como días enteros de California. Cada cosa va con su id, su serie y su título (recortado),
+// salvo que sea privada en Google, no traiga detalles o esté en marcados (lo marcado «Privado» en Puente para ese
+// calendario, por serie o por evento): entonces sin título.
+export function ratosOcupados(lista: EventoGoogle[], marcados: Set<string> = new Set()): RatoGoogle[] {
+  const ratos = new Map<string, RatoGoogle>()
   for (const g of lista) {
     if (marca(g) !== undefined || !activo(g) || g.transparency === 'transparent') continue
     const [inicio, fin] = g.start?.dateTime && g.end?.dateTime ? [g.start.dateTime, g.end.dateTime]
       : g.start?.date && g.end?.date ? [medianoche(g.start.date), medianoche(g.end.date)]
       : []
-    if (inicio && fin && segundos(fin) > segundos(inicio)) ratos.set(`${iso(inicio)} ${iso(fin)}`, { inicio: iso(inicio), fin: iso(fin) })
+    if (!inicio || !fin || segundos(fin) <= segundos(inicio)) continue
+    const serie = g.recurringEventId || null
+    const titulo = tituloDe(g)
+    // Sin título: Google no da los detalles (con permiso de solo lectura, así se ve lo privado)
+    const privadoEnGoogle = g.visibility === 'private' || g.visibility === 'confidential' || titulo === null
+    const marcado = marcados.has(serie ?? g.id)
+    ratos.set(g.id, { inicio: iso(inicio), fin: iso(fin), evento: g.id, serie, titulo: privadoEnGoogle || marcado ? null : titulo, privado_en_google: privadoEnGoogle })
   }
-  return [...ratos.values()].sort((a, b) => a.inicio.localeCompare(b.inicio) || a.fin.localeCompare(b.fin))
+  return ordenados([...ratos.values()])
 }
+
+// Los bloques de un calendario de "solo libre u ocupado": sin evento, sin título y como privados
+export function ratosDeBloques(bloques: BloqueGoogle[]): RatoGoogle[] {
+  const ratos = new Map<string, RatoGoogle>()
+  for (const b of bloques) {
+    if (segundos(b.fin) > segundos(b.inicio)) {
+      ratos.set(`${iso(b.inicio)} ${iso(b.fin)}`, { inicio: iso(b.inicio), fin: iso(b.fin), evento: null, serie: null, titulo: null, privado_en_google: true })
+    }
+  }
+  return ordenados([...ratos.values()])
+}
+
+// El correo de la cuenta conectada: el id de su calendario principal
+export const cuentaDe = (lista: CalendarioGoogle[]): string | null => lista.find((c) => c.primary === true)?.id ?? null
+
+// El título como se guarda: sin espacios en los bordes y a lo más MAX_TITULO caracteres (sin cortar uno por la mitad)
+function tituloDe(g: EventoGoogle): string | null {
+  const t = typeof g.summary === 'string' ? g.summary.trim() : ''
+  return t ? [...t].slice(0, MAX_TITULO).join('').trim() : null
+}
+
+const ordenados = (ratos: RatoGoogle[]) =>
+  ratos.sort((a, b) => a.inicio.localeCompare(b.inicio) || a.fin.localeCompare(b.fin) || (a.evento ?? '').localeCompare(b.evento ?? ''))
 
 // Los calendarios del viaje que ve quien administra y qué cambia en public.calendarios: los nuevos entran sin dueño,
 // a los que cambiaron de nombre o de permiso se les anota, y todos los vistos quedan marcados como vistos ahora.
@@ -198,8 +250,13 @@ function medianoche(fecha: string): string {
   return Number.isNaN(instante.getTime()) || Number(horaEnCalifornia.format(instante)) === 0 ? invierno : `${fecha}T00:00:00-07:00`
 }
 
-// Siempre igual para el mismo conjunto de ratos, sin importar el orden ni cómo vengan escritas las horas
-const huella = (ratos: Rato[]) => ratos.map((r) => `${segundos(r.inicio)}-${segundos(r.fin)}`).sort().join(' ')
+// Siempre igual para el mismo conjunto de ratos, sin importar el orden ni cómo vengan escritas las horas. Lleva también
+// el evento, la serie, el título y si es privado en Google: si cambia cualquiera, las filas se reemplazan.
+const huella = (ratos: (Rato & Partial<RatoGoogle>)[]) =>
+  ratos
+    .map((r) => JSON.stringify([segundos(r.inicio), segundos(r.fin), r.evento ?? null, r.serie ?? null, r.titulo ?? null, r.privado_en_google ?? true]))
+    .sort()
+    .join('\n')
 
 const activo = (g: EventoGoogle) => g.status !== 'cancelled'
 const marca = (g: EventoGoogle) => g.extendedProperties?.private?.puente

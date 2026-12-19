@@ -165,6 +165,20 @@
   color: var(--sec);
 }
 
+/* «Privado» en el rato ocupado: la fila de un interruptor, sin tarjeta, y debajo lo que verá el grupo */
+.privado {
+  margin-top: 6px;
+}
+
+.privado > button {
+  padding-right: 0;
+  padding-left: 0;
+}
+
+.privado .nota {
+  margin-top: 0;
+}
+
 .formulario[data-computador='true'] .etiqueta {
   margin-top: 16px;
 }

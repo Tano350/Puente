@@ -41,6 +41,8 @@ export const rutas = createBrowserRouter([
           { path: 'grupo/intereses/*', element: <DeIntereses /> },
           { path: 'perfil', lazy: () => import('./pantallas/perfil/TuPerfil.tsx').then((m) => ({ Component: m.TuPerfil })) },
           { path: 'perfil/invitados', lazy: () => import('./pantallas/perfil/Invitados.tsx').then((m) => ({ Component: m.Invitados })) },
+          // Tu calendario: elegirlo y darle permiso a Puente (se abre desde Tu perfil y desde el aviso de la Agenda)
+          { path: 'perfil/calendario', lazy: () => import('./pantallas/perfil/TuCalendario.tsx').then((m) => ({ Component: m.TuCalendario })) },
           { path: '*', element: <Navigate to="/hoy" replace /> },
         ],
       },

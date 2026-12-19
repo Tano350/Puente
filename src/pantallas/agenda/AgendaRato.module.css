@@ -16,14 +16,50 @@
   color: var(--sec-tarjeta);
 }
 
-.solo {
+/* «Privado»: el texto a la izquierda, con lo que ve el grupo debajo, y el interruptor a la derecha */
+.privado {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 12px;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--borde);
+}
+
+.privadoTexto {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 16px;
+  line-height: 22px;
+}
+
+.privadoNota {
+  margin-top: 2px;
   font-size: 14px;
   line-height: 20px;
   color: var(--sec);
+}
+
+/* El mismo interruptor de Controles */
+.interruptor {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 56px;
+  height: 44px;
+  margin-right: -4px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.interruptor[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .botones {

@@ -5,7 +5,7 @@ import type { Evento, Ocupado } from '../../datos/eventos.ts'
 import { CHILE, conMayuscula, hora } from '../../datos/fechas.ts'
 import { useFlip } from '../../movimiento/index.ts'
 import { useTextos } from '../../textos.ts'
-import { ciudad, lugarYCiudad, type Pieza, type PiezaEvento } from './AgendaDatos.ts'
+import { ciudad, lugarYCiudad, type Pieza, type PiezaEvento, type PiezaOcupado } from './AgendaDatos.ts'
 import { AgendaRato } from './AgendaRato.tsx'
 import estilos from './AgendaDia.module.css'
 
@@ -25,6 +25,25 @@ type Props = {
   onAbrir: (evento: Evento) => void
   onIr?: (pieza: PiezaEvento) => void
   onNuevo?: () => void
+  // El candado de lo tuyo: cambia «Privado» (y "privando" es el cambio que va en camino, para mostrarlo ya)
+  onPrivado?: (pieza: PiezaOcupado) => void
+  privando?: { ref: string; privado: boolean } | null
+  // Lo que dice un día sin nada (la agenda de otra persona); por omisión, «Libre»
+  vacio?: string
+}
+
+// El candado: abierto con borde, el grupo ve el título; relleno y cerrado, «Privado»
+function Candado({ privado, apagado, onClick }: { privado: boolean; apagado: boolean; onClick: () => void }) {
+  const t = useTextos().agenda.privado
+  return (
+    <button type="button" role="switch" aria-checked={privado} aria-label={t.privado} aria-disabled={apagado} className={estilos.candado} onClick={onClick}>
+      <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="5" y="11" width="14" height="10" rx="2" />
+        <path d={privado ? 'M8 11V7a4 4 0 0 1 8 0v4' : 'M8 11V7a4 4 0 0 1 7.75-1.4'} />
+        <path d="M12 15.5v1.5" />
+      </svg>
+    </button>
+  )
 }
 
 // Asientos chicos: los tomados llenos y los libres huecos (solo si caben)
@@ -40,8 +59,8 @@ function Asientos({ tomados, total }: { tomados: number; total: number }) {
 }
 
 // El día como línea de estaciones, igual que Hoy: lo que pasó en gris, "ahora" y lo que sigue.
-// Un evento se abre en su boleto; un rato ocupado, en su hoja.
-export function AgendaDia({ dia, piezas, computador, chile, hoy, ahora, soloVoy, nombres, temas, elegido, pendiente, onAbrir, onIr, onNuevo }: Props) {
+// Un evento se abre en su boleto; un rato ocupado tuyo, en su hoja. Lo tuyo ocupado lleva el candado «Privado».
+export function AgendaDia({ dia, piezas, computador, chile, hoy, ahora, soloVoy, nombres, temas, elegido, pendiente, onAbrir, onIr, onNuevo, onPrivado, privando, vacio }: Props) {
   const textos = useTextos()
   const tv = textos.agenda.vista
   const tc = textos.grupos.comun
@@ -56,7 +75,7 @@ export function AgendaDia({ dia, piezas, computador, chile, hoy, ahora, soloVoy,
   if (piezas.length === 0)
     return (
       <>
-        <p className={computador ? estilos.vacioPc : estilos.vacio}>{soloVoy ? tv.noVasNada : tv.libre}</p>
+        <p className={computador ? estilos.vacioPc : estilos.vacio}>{vacio ?? (soloVoy ? tv.noVasNada : tv.libre)}</p>
         {!soloVoy && onNuevo && (
           <button type="button" className={computador ? estilos.crearPc : estilos.crear} onClick={onNuevo}>
             <Icono nombre="mas" medida={16} trazo={2.25} />
@@ -102,9 +121,24 @@ export function AgendaDia({ dia, piezas, computador, chile, hoy, ahora, soloVoy,
     )
   }
 
+  // Lo tuyo lleva el candado; lo privado en Google (que Puente no puede cambiar) se ve cerrado
+  const candado = (p: PiezaOcupado) => {
+    if (!p.propio || !p.ref || !onPrivado) return null
+    const privado = !p.cambiable || (privando?.ref === p.ref ? privando.privado : p.privado)
+    return (
+      <Candado
+        privado={privado}
+        apagado={sinRed}
+        onClick={() => {
+          if (!sinRed) onPrivado(p)
+        }}
+      />
+    )
+  }
+
   // Celular: el estado a la derecha; "Tomar cupo" y "Voy" se hacen ahí mismo
   const derecha = (p: Pieza) => {
-    if (p.tipo === 'ocupado') return <span className={estilos.estado}>{tv.ocupado}</span>
+    if (p.tipo === 'ocupado') return candado(p)
     if (p.pasada || p.estado === 'cerrada' || sinTema(p)) return null
     if (p.estado === 'vas')
       return (
@@ -159,9 +193,9 @@ export function AgendaDia({ dia, piezas, computador, chile, hoy, ahora, soloVoy,
 
   // Computador: toda la fila elige el evento (o abre el rato) y el estado va como texto
   const chip = (p: Pieza) => {
-    const texto = p.tipo === 'ocupado' ? tv.ocupado : tv.estados[p.estado]
-    if (p.tipo === 'evento' && sinTema(p)) return null
-    const tipo = p.tipo === 'evento' && p.estado === 'vas' ? 'vas' : p.tipo === 'evento' && (p.estado === 'tomar' || p.estado === 'voy') && !sinRed ? 'accion' : 'apagado'
+    if (p.tipo === 'ocupado' || sinTema(p)) return null
+    const texto = tv.estados[p.estado]
+    const tipo = p.estado === 'vas' ? 'vas' : (p.estado === 'tomar' || p.estado === 'voy') && !sinRed ? 'accion' : 'apagado'
     return (
       <span className={estilos.chip} data-tipo={tipo}>
         {tipo === 'vas' && <Icono nombre="check" medida={16} trazo={2.5} />}
@@ -170,8 +204,11 @@ export function AgendaDia({ dia, piezas, computador, chile, hoy, ahora, soloVoy,
     )
   }
 
-  const tuerca = (p: Pieza) => (p.tipo === 'evento' && p.proxima ? 'proxima' : p.pasada ? 'pasada' : p.tipo === 'ocupado' || p.mio ? 'mia' : 'ajena')
-  const abrir = (p: Pieza) => (p.tipo === 'evento' ? onAbrir(p.evento) : setRato(p.ocupado))
+  // Lo ocupado va con la tuerca rayada
+  const tuerca = (p: Pieza) => (p.tipo === 'evento' && p.proxima ? 'proxima' : p.pasada ? 'pasada' : p.tipo === 'ocupado' ? 'ocupado' : p.mio ? 'mia' : 'ajena')
+  // Solo tus ratos de Puente se abren (en su hoja); lo de Google y lo de los demás no
+  const seAbre = (p: Pieza) => p.tipo === 'evento' || p.ocupado !== null
+  const abrir = (p: Pieza) => (p.tipo === 'evento' ? onAbrir(p.evento) : p.ocupado && setRato(p.ocupado))
   const aria = (p: Pieza) => (p.tipo === 'ocupado' ? { 'aria-label': textos.agenda.rato.ocupadoDe(p.titulo, hora(p.inicio), hora(p.fin)), 'aria-haspopup': 'dialog' as const } : {})
 
   const filas = piezas.map((p, k) => {
@@ -205,11 +242,20 @@ export function AgendaDia({ dia, piezas, computador, chile, hoy, ahora, soloVoy,
           {chip(p)}
         </>
       )
+      // El candado va al lado de la fila (un botón no puede ir dentro de otro)
+      const conCandado = p.tipo === 'ocupado' ? candado(p) : null
       return (
-        <li key={p.id} data-flip={p.id}>
-          <button type="button" className={estilos.filaPc} aria-pressed={p.tipo === 'evento' ? elegido === p.id : undefined} onClick={() => abrir(p)} {...aria(p)} {...comun}>
-            {contenido}
-          </button>
+        <li key={p.id} data-flip={p.id} className={conCandado ? estilos.conCandadoPc : undefined}>
+          {seAbre(p) ? (
+            <button type="button" className={estilos.filaPc} aria-pressed={p.tipo === 'evento' ? elegido === p.id : undefined} onClick={() => abrir(p)} {...aria(p)} {...comun}>
+              {contenido}
+            </button>
+          ) : (
+            <div className={estilos.filaPc} {...comun}>
+              {contenido}
+            </div>
+          )}
+          {conCandado}
         </li>
       )
     }
@@ -222,9 +268,13 @@ export function AgendaDia({ dia, piezas, computador, chile, hoy, ahora, soloVoy,
         {via}
         <div className={estilos.texto}>
           <div className={estilos.renglon}>
-            <button type="button" className={estilos.nombre} onClick={() => abrir(p)} {...aria(p)}>
-              {p.titulo}
-            </button>
+            {seAbre(p) ? (
+              <button type="button" className={estilos.nombre} onClick={() => abrir(p)} {...aria(p)}>
+                {p.titulo}
+              </button>
+            ) : (
+              <span className={estilos.nombre}>{p.titulo}</span>
+            )}
             {derecha(p)}
           </div>
           {!p.pasada && <div className={estilos.lugar}>{lugar(p)}</div>}

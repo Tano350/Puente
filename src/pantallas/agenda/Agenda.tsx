@@ -7,28 +7,33 @@ import { Icono } from '../../componentes/Icono.tsx'
 import { SinConexion } from '../../componentes/SinConexion.tsx'
 import { useAviso } from '../../componentes/useAviso.ts'
 import { useEsComputador } from '../../componentes/useEsComputador.ts'
+import { marcarPrivadoGoogle, useAgendas } from '../../datos/agendas.ts'
 import type { TablesUpdate } from '../../datos/base.ts'
 import { consultas, usePersonas } from '../../datos/consultas.ts'
 import { cambiarContacto, useContactos, type Contacto } from '../../datos/contactos.ts'
-import { borrarEvento, cambiarEvento, ErrorDeEvento, ir as irAlEvento, noIr, useAsistentes, useEventos, useOcupados, type Evento } from '../../datos/eventos.ts'
+import { borrarEvento, cambiarEvento, ErrorDeEvento, ir as irAlEvento, marcarRatoPrivado, noIr, useAsistentes, useEventos, useOcupados, type Evento } from '../../datos/eventos.ts'
 import { conMayuscula, diaEn, diaLargo, rango } from '../../datos/fechas.ts'
 import { useViaje } from '../../datos/grupo.ts'
 import { useInteresados, useTemas } from '../../datos/intereses.ts'
-import { primerNombre } from '../../datos/nombres.ts'
+import { nombreCompleto, primerNombre } from '../../datos/nombres.ts'
 import { useSesion } from '../../datos/sesion.tsx'
 import { useTextos } from '../../textos.ts'
-import { armarPiezas, deLosQueVoy, diaInicial, diasDe, mover, porDia, semanaDe, tituloMes, useAhora, type PiezaEvento, type Vista } from './AgendaDatos.ts'
+import { armarPiezas, deLosQueVoy, diaInicial, diasDe, mover, piezasDe, porDia, rangoAgendas, semanaDe, tituloMes, useAhora, type PiezaEvento, type PiezaOcupado, type Vista } from './AgendaDatos.ts'
 import { AgendaDia } from './AgendaDia.tsx'
 import { AgendaMes } from './AgendaMes.tsx'
+import { AgendaPersona } from './AgendaPersona.tsx'
+import { AgendaPersonas } from './AgendaPersonas.tsx'
 import { AgendaSemana } from './AgendaSemana.tsx'
+import { AvisoAgenda } from './AvisoAgenda.tsx'
+import { AvisoCalendario } from './AvisoCalendario.tsx'
 import { CrearEvento } from './CrearEvento.tsx'
 import { DetalleEvento } from './DetalleEvento.tsx'
 import { VistaFranja } from './VistaFranja.tsx'
 import estilos from './Agenda.module.css'
 
-const VISTAS: Vista[] = ['dia', 'semana', 'mes']
+const VISTAS: Vista[] = ['dia', 'semana', 'mes', 'personas']
 
-// Agenda: Día, Semana y Mes, con "Todo" o "A los que voy".
+// Agenda: Día, Semana, Mes y Personas (lo de cada uno en el día), con "Todo" o "A los que voy".
 // Rutas: /agenda, /agenda/nuevo (con { contacto } en el estado si sale de un contacto), /agenda/:id y
 // /agenda/:id/editar (solo quien organiza o administra).
 // En el celular el evento, "Nuevo" y "Editar evento" ocupan la pantalla; en el computador van en la columna al lado de la vista.
@@ -60,6 +65,10 @@ export function Agenda() {
   const [siguiendo, setSiguiendo] = useState<string | null>(null)
   const [contactoAntes, setContactoAntes] = useState<Contacto | null>(null)
   const [pendiente, setPendiente] = useState<string | null>(null)
+  // «Privado» en algo tuyo: el cambio que va en camino, para que el candado lo muestre ya
+  const [privando, setPrivando] = useState<{ ref: string; privado: boolean } | null>(null)
+  // En la vista Personas, de quién es el día que se mira (en el computador parte en "Tú"; en el celular, en la rejilla)
+  const [quien, setQuien] = useState<string | null>(null)
   const pestanas = useRef<(HTMLButtonElement | null)[]>([])
   // Un evento abierto desde Hoy o desde un contacto vuelve allá ("abrir: 'nota'" viene de "Escribir nota")
   const estado = location.state as { desdeAqui?: boolean; contacto?: string; desde?: 'hoy' | 'contactos'; abrir?: 'nota' } | null
@@ -69,6 +78,11 @@ export function Agenda() {
   useEffect(() => {
     actual.current = { id, desdeAqui }
   })
+  // Lo de la agenda de cada uno (su Google Calendar y sus ratos): la semana entera, o el mes en la vista Mes, para
+  // no pedirlo de nuevo a cada día. Se calcula aquí porque los hooks van antes de cualquier return.
+  const sesionDentro = sesion.tipo === 'dentro' ? sesion.persona : null
+  const periodo = rangoAgendas(vistaElegida ?? (esComputador ? 'semana' : 'dia'), ancla ?? (sesionDentro ? diaInicial(sesionDentro, diaEn(ahora), viaje) : diaEn(ahora)))
+  const agendas = useAgendas(periodo.desde, periodo.hasta, sesionDentro !== null)
   if (sesion.tipo !== 'dentro') return null
   const yo = sesion.persona
 
@@ -169,25 +183,81 @@ export function Agenda() {
     setPendiente(null)
   }
 
+  // El candado de lo tuyo: «Privado» o no. Lo privado en Google que Puente no puede cambiar se cambia allá.
+  const tp = textos.agenda.privado
+  const cambiarPrivado = async (pieza: PiezaOcupado) => {
+    if (!pieza.ref || privando) return
+    if (!pieza.cambiable) {
+      aviso.mostrar(tp.soloEnGoogle)
+      return
+    }
+    const privado = !pieza.privado
+    setPrivando({ ref: pieza.ref, privado })
+    try {
+      await (pieza.origen === 'rato' ? marcarRatoPrivado(pieza.ref, privado) : marcarPrivadoGoogle(pieza.ref, privado))
+      aviso.mostrar(privado ? tp.grupoSoloVe : tp.grupoVe)
+    } catch {
+      aviso.mostrar(tp.noSeCambio)
+    }
+    setPrivando(null)
+  }
+
   // ---------- Qué se ve ----------
   const cargando = !lista || !asistentes || !ocupados
-  const piezas = armarPiezas(lista ?? [], asistentes ?? [], ocupados ?? [], yo, ahora, interesados)
+  const filas = agendas.data ?? []
+  const sinTitulo = textos.agenda.personas.ocupado
+  // Lo tuyo de Google va con tus ratos; tus ratos salen de useOcupados
+  const deTuGoogle = filas.filter((f) => f.persona === yo.id && f.origen === 'google')
+  const piezas = armarPiezas(lista ?? [], asistentes ?? [], ocupados ?? [], yo, ahora, interesados, deTuGoogle, sinTitulo)
   const porDias = porDia(soloVoy ? piezas.filter(deLosQueVoy) : piezas)
   const nombres = new Map((personas ?? []).map((p) => [p.id, primerNombre(p)]))
   const nombresDeTemas = new Map((temas ?? []).map((x) => [x.id, x.nombre]))
   const semana = semanaDe(dia)
-  const titulo = vista === 'dia' ? conMayuscula(diaLargo(dia)) : vista === 'semana' ? tv.semanaDel(rango(semana[0], semana[6])) : tituloMes(dia)
+  const titulo = vista === 'dia' || vista === 'personas' ? conMayuscula(diaLargo(dia)) : vista === 'semana' ? tv.semanaDel(rango(semana[0], semana[6])) : tituloMes(dia)
 
   // En el computador siempre hay un boleto al lado: el elegido o, si no, lo siguiente a lo que vas en lo que se ve
   const delPeriodo = diasDe(vista, dia)
     .flatMap((d) => porDias.get(d) ?? [])
     .filter((p): p is PiezaEvento => p.tipo === 'evento')
   const sugerido = delPeriodo.find((p) => p.proxima) ?? delPeriodo.find((p) => !p.pasada) ?? delPeriodo[0]
-  const elegido = id === 'nuevo' ? undefined : (abierto ?? (esComputador ? sugerido?.evento : undefined))
+  const elegido = id === 'nuevo' ? undefined : (abierto ?? (esComputador && vista !== 'personas' ? sugerido?.evento : undefined))
+
+  // ---------- Personas: los que siguen en Puente, "Tú" primero y los demás por nombre ----------
+  const activas = (personas ?? []).filter((p) => p.sacada_en === null && p.id !== yo.id).sort((a, b) => primerNombre(a).localeCompare(primerNombre(b), 'es'))
+  const todas = [personas?.find((p) => p.id === yo.id) ?? yo, ...activas]
+  const ahoraMs = Date.parse(ahora)
+  const deAlguien = (persona: string) => piezasDe(persona, yo.id, dia, piezas, filas, sinTitulo, ahoraMs)
+  // En el computador el panel parte en "Tú"; en el celular, sin nadie elegido se ve la rejilla
+  const mirada = quien ?? (esComputador ? yo.id : null)
+  const personaMirada = mirada ? todas.find((p) => p.id === mirada) : undefined
+  const diaDe = (persona: string) => (
+    <AgendaDia
+      dia={dia}
+      piezas={deAlguien(persona)}
+      computador={esComputador}
+      chile={chile}
+      hoy={hoy}
+      ahora={ahora}
+      soloVoy={false}
+      nombres={nombres}
+      temas={nombresDeTemas}
+      pendiente={pendiente}
+      vacio={textos.agenda.personas.nada}
+      onAbrir={abrir}
+      onIr={(pieza) => void irAl(pieza)}
+      onPrivado={(pieza) => void cambiarPrivado(pieza)}
+      privando={privando}
+    />
+  )
+  const panelPersona = personaMirada && (
+    <AgendaPersona nombre={personaMirada.id === yo.id ? textos.agenda.personas.tu : nombreCompleto(personaMirada)} computador={esComputador} onTodos={esComputador ? undefined : () => setQuien(null)}>
+      {diaDe(personaMirada.id)}
+    </AgendaPersona>
+  )
 
   // Mirando un día, "Nuevo" parte en ese día
   const nuevo = id === 'nuevo' && (
-    <CrearEvento computador={esComputador} desdeContacto={desdeContacto} dia={!estado?.contacto && vista === 'dia' ? dia : undefined} onCerrar={cerrarNuevo} onCreado={alCrear} />
+    <CrearEvento computador={esComputador} desdeContacto={desdeContacto} dia={!estado?.contacto && (vista === 'dia' || vista === 'personas') ? dia : undefined} onCerrar={cerrarNuevo} onCreado={alCrear} />
   )
   const edicion = editando && <CrearEvento computador={esComputador} editando={editando} onCerrar={cerrarEdicion} onGuardado={alGuardar} onCancelado={alCancelar} />
 
@@ -215,7 +285,8 @@ export function Agenda() {
   // ---------- Piezas de las dos formas ----------
   // Las pestañas se recorren con las flechas, como pide el patrón de pestañas
   const moverPestana = (e: KeyboardEvent, i: number) => {
-    const teclas: Record<string, number> = { ArrowRight: (i + 1) % 3, ArrowLeft: (i + 2) % 3, Home: 0, End: 2 }
+    const n = VISTAS.length
+    const teclas: Record<string, number> = { ArrowRight: (i + 1) % n, ArrowLeft: (i + n - 1) % n, Home: 0, End: n - 1 }
     const destino = teclas[e.key]
     if (destino === undefined) return
     e.preventDefault()
@@ -274,7 +345,31 @@ export function Agenda() {
           {tv.reintentar}
         </button>
       </div>
-    ) : cargando ? null : vista === 'dia' ? (
+    ) : cargando ? null : vista === 'personas' ? (
+      agendas.isError && !agendas.data ? (
+        <div className={estilos.fallo}>
+          <p>{textos.agenda.personas.noSeCargo}</p>
+          <button type="button" className={estilos.reintentar} onClick={() => void agendas.refetch()}>
+            {tv.reintentar}
+          </button>
+        </div>
+      ) : !agendas.data ? null : !esComputador && panelPersona ? (
+        panelPersona
+      ) : (
+        <AgendaPersonas
+          dia={dia}
+          hoy={hoy}
+          ahora={ahora}
+          chile={chile}
+          computador={esComputador}
+          yo={yo.id}
+          personas={todas}
+          piezasDe={deAlguien}
+          elegida={mirada ?? undefined}
+          onElegir={setQuien}
+        />
+      )
+    ) : vista === 'dia' ? (
       <AgendaDia
         dia={dia}
         piezas={porDias.get(dia) ?? []}
@@ -290,6 +385,8 @@ export function Agenda() {
         onAbrir={abrir}
         onIr={(pieza) => void irAl(pieza)}
         onNuevo={() => ir('/agenda/nuevo')}
+        onPrivado={(pieza) => void cambiarPrivado(pieza)}
+        privando={privando}
       />
     ) : vista === 'semana' ? (
       <AgendaSemana dias={semana} piezas={porDias} computador={esComputador} chile={chile} hoy={hoy} ahora={ahora} soloVoy={soloVoy} elegido={elegido?.id} onAbrir={abrir} onDia={elegirDia} />
@@ -318,21 +415,27 @@ export function Agenda() {
           </div>
           <div className={estilos.controlesPc}>
             {pestanasVista}
-            {filtro}
+            {vista !== 'personas' && filtro}
             <span className={estilos.chilePc}>
               <InterruptorHoraDeChile activo={chile} onCambio={setChile} />
             </span>
           </div>
+          <AvisoCalendario />
         </header>
         <div className={estilos.cuerpoPc}>
           <div className={estilos.columnasPc}>
             <div id="agenda-vista" role="tabpanel" aria-labelledby={`agenda-${vista}`} className={estilos.vistaPc}>
-              {vista === 'dia' && <VistaFranja dias={semana} elegido={dia} hoy={hoy} computador onElegir={setAncla} />}
+              {(vista === 'dia' || vista === 'personas') && <VistaFranja dias={semana} elegido={dia} hoy={hoy} computador onElegir={setAncla} />}
               {contenido}
             </div>
-            <aside key={nuevo ? 'nuevo' : edicion ? 'editar' : elegido?.id} aria-label={nuevo ? tv.nuevo : edicion ? te.titulo : elegido?.titulo} className={estilos.lado}>
+            <aside
+              key={nuevo ? 'nuevo' : edicion ? 'editar' : (elegido?.id ?? (vista === 'personas' ? `persona-${mirada}` : undefined))}
+              aria-label={nuevo ? tv.nuevo : edicion ? te.titulo : elegido ? elegido.titulo : vista === 'personas' && personaMirada ? (personaMirada.id === yo.id ? textos.agenda.personas.tuAgenda : textos.agenda.personas.agendaDe(nombreCompleto(personaMirada))) : undefined}
+              className={estilos.lado}
+            >
               {nuevo ||
                 edicion ||
+                (!elegido && vista === 'personas' && !cargando && agendas.data ? panelPersona : null) ||
                 (elegido ? (
                   <DetalleEvento
                     evento={elegido}
@@ -348,6 +451,7 @@ export function Agenda() {
           </div>
         </div>
         <Aviso texto={aviso.texto} onDeshacer={aviso.deshacer} conPanel />
+        <AvisoAgenda />
       </div>
     )
   }
@@ -366,7 +470,7 @@ export function Agenda() {
           </button>
         </div>
         {pestanasVista}
-        {vista === 'dia' ? (
+        {vista === 'dia' || vista === 'personas' ? (
           <VistaFranja
             dias={semana}
             elegido={dia}
@@ -384,14 +488,19 @@ export function Agenda() {
           </div>
         )}
       </div>
-      <div className={estilos.controles}>
-        {filtro}
-        {vista === 'dia' && <InterruptorHoraDeChile activo={chile} onCambio={setChile} />}
-      </div>
+      {/* En Personas no hay qué filtrar: cada fila ya dice lo de cada uno */}
+      {vista !== 'personas' && (
+        <div className={estilos.controles}>
+          {filtro}
+          {vista === 'dia' && <InterruptorHoraDeChile activo={chile} onCambio={setChile} />}
+        </div>
+      )}
+      <AvisoCalendario />
       <div id="agenda-vista" role="tabpanel" aria-labelledby={`agenda-${vista}`}>
         {contenido}
       </div>
       <Aviso texto={aviso.texto} onDeshacer={aviso.deshacer} />
+      <AvisoAgenda />
     </div>
   )
 }

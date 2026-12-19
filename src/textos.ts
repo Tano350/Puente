@@ -251,15 +251,15 @@ export const es = {
       nuevoEvento: 'Nuevo evento',
       nuevoEventoORato: 'Nuevo evento o rato ocupado',
       vistas: 'Vista de la agenda',
-      nombres: { dia: 'Día', semana: 'Semana', mes: 'Mes' },
+      nombres: { dia: 'Día', semana: 'Semana', mes: 'Mes', personas: 'Personas' },
       // En el computador, la columna del boleto cuando no hay nada que mostrar
-      sinEventos: { dia: 'Este día no hay eventos.', semana: 'Esta semana no hay eventos.', mes: 'Este mes no hay eventos.' },
-      sinLosTuyos: { dia: 'Este día no vas a ningún evento.', semana: 'Esta semana no vas a ningún evento.', mes: 'Este mes no vas a ningún evento.' },
+      sinEventos: { dia: 'Este día no hay eventos.', semana: 'Esta semana no hay eventos.', mes: 'Este mes no hay eventos.', personas: 'Este día no hay eventos.' },
+      sinLosTuyos: { dia: 'Este día no vas a ningún evento.', semana: 'Esta semana no vas a ningún evento.', mes: 'Este mes no vas a ningún evento.', personas: 'Este día no vas a ningún evento.' },
       queVer: 'Qué eventos ver',
       todo: 'Todo',
       aLosQueVoy: 'A los que voy',
-      anterior: { dia: 'Día anterior', semana: 'Semana anterior', mes: 'Mes anterior' },
-      siguiente: { dia: 'Día siguiente', semana: 'Semana siguiente', mes: 'Mes siguiente' },
+      anterior: { dia: 'Día anterior', semana: 'Semana anterior', mes: 'Mes anterior', personas: 'Día anterior' },
+      siguiente: { dia: 'Día siguiente', semana: 'Semana siguiente', mes: 'Mes siguiente', personas: 'Día siguiente' },
       semanaDel: (rango: string) => `Semana del ${rango}`,
       diasCortos: ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'],
       hoy: 'hoy',
@@ -453,7 +453,6 @@ export const es = {
               : libres === 0
                 ? `Ninguno de los ${alla} de ${tema} que están allá tiene libre esa hora.`
                 : `${libres} de los ${alla} de ${tema} que están allá ${libres === 1 ? 'tiene' : 'tienen'} libre esa hora.`,
-      grupoVera: 'El grupo solo verá que a esa hora no puedes.',
       reunionCon: (nombre: string) => `Reunión con ${nombre}`,
       pasara: (nombre: string, etapa: string) => `${nombre} pasará a ${etapa}.`,
       crearEvento: 'Crear evento',
@@ -490,10 +489,51 @@ export const es = {
       cuando: (dia: string, horario: string) => `${dia}, ${horario}`,
       horario: (desde: string, hasta: string) => `${desde} a ${hasta}`,
       delDia: (horario: string, dia: string) => `${horario} del ${dia}`,
-      soloTu: 'El grupo solo ve que a esa hora no puedes.',
       borrar: 'Borrar rato ocupado',
       borraste: (titulo: string) => `Borraste ${titulo}.`,
       sinRedBorrar: 'Necesitas conexión para borrar el rato.',
+    },
+    // La vista «Personas»: lo de cada uno en el día (eventos de Puente, su Google Calendar y sus ratos ocupados)
+    personas: {
+      tu: 'Tú',
+      todos: 'Todos',
+      sinEntrar: 'Sin entrar',
+      evento: 'Evento',
+      ocupado: 'Ocupado',
+      agendaDe: (nombre: string) => `Agenda de ${nombre}`,
+      tuAgenda: 'Tu agenda',
+      // Para leer cada fila en voz alta: "Diego, 2 eventos y 1 ocupado"
+      resumen: (eventos: number, ocupados: number) =>
+        eventos + ocupados === 0
+          ? 'nada'
+          : [eventos ? (eventos === 1 ? '1 evento' : `${eventos} eventos`) : '', ocupados ? (ocupados === 1 ? '1 ocupado' : `${ocupados} ocupados`) : ''].filter(Boolean).join(' y '),
+      nada: 'Nada este día.',
+      noSeCargo: 'No se pudo cargar la agenda del grupo. Revisa tu conexión.',
+    },
+    // «Privado»: en tus ratos ocupados y en lo de tu Google Calendar, el grupo ve el título o solo «Ocupado»
+    privado: {
+      privado: 'Privado',
+      grupoVe: 'El grupo ve el título.',
+      grupoSoloVe: 'El grupo solo ve «Ocupado».',
+      grupoVeTitulo: (titulo: string) => `El grupo ve «${titulo}».`,
+      loQueEscribas: 'El grupo ve lo que escribas.',
+      soloEnGoogle: 'Es privado en Google: se cambia en Google Calendar.',
+      noSeCambio: 'No se pudo cambiar. Revisa tu conexión y vuelve a intentar.',
+      sinRed: 'Necesitas conexión para cambiarlo.',
+    },
+    // El aviso de una vez, al entrar a la Agenda: hasta tocar «Entendido», el grupo ve todo lo tuyo como «Ocupado»
+    avisoAgenda: {
+      titulo: 'Ahora el grupo ve tu agenda',
+      conCalendario: (calendario: string) => `Se ve el título de lo que tienes en «${calendario}» y de tus ratos ocupados.`,
+      sinCalendario: 'Se ve el título de tus ratos ocupados y de lo que tengas en tu calendario de The Bridge.',
+      ocultar: 'Para ocultar algo, márcalo «Privado» aquí o en Google.',
+      entendido: 'Entendido',
+      sinRed: 'Necesitas conexión para continuar.',
+    },
+    // En la Agenda, mientras tu calendario no esté listo (y la sincronización esté encendida)
+    avisoCalendario: {
+      texto: 'Tus eventos no llegan a tu Google Calendar.',
+      arreglar: 'Arreglar',
     },
   },
   contactos: {
@@ -1085,6 +1125,38 @@ export const es = {
     },
   },
   // Solo quien administra: conectar su cuenta de Google para los calendarios "The Bridge"
+  // Tu calendario: lo eliges entre los que comparten con Puente y le das permiso para hacer cambios (Tu perfil y la Agenda)
+  tuCalendario: {
+    titulo: 'Tu calendario',
+    estados: { compartir: 'Sin conectar', elegir: 'Elige el tuyo', permiso: 'Falta el permiso', listo: 'Listo' },
+    enGoogle: 'En Google Calendar, en el computador:',
+    compartir: 'Comparte tu calendario',
+    crear: 'Crea un calendario con «The Bridge» en el nombre.',
+    compartelo: 'Compártelo, con «Hacer cambios en eventos», con:',
+    // Si todavía no se sabe con qué cuenta (la función no ha pasado)
+    compartelo2: 'Compártelo, con «Hacer cambios en eventos», con la cuenta de quien administra Puente.',
+    vuelve: 'Vuelve aquí y elígelo.',
+    abrirGoogle: 'Abrir Google Calendar',
+    copiar: 'Copiar el correo',
+    copiaste: 'Copiaste el correo.',
+    elige: 'Elige tu calendario',
+    calendarios: 'Calendarios',
+    noEsta: 'No está en la lista',
+    cambiar: 'Cambiar',
+    permiso: 'Dale permiso para hacer cambios',
+    cambiaPermiso: (correo: string) => `En Google Calendar, en el computador, cambia el permiso de ${correo} a «Hacer cambios en eventos».`,
+    cambiaPermiso2: 'En Google Calendar, en el computador, cambia el permiso de la cuenta de quien administra Puente a «Hacer cambios en eventos».',
+    loNota: 'Puente lo nota en unos 10 minutos.',
+    ponEventos: 'Puente pone ahí tus eventos.',
+    hecho: 'listo',
+    grupoVe: (calendario: string) => `El grupo ve lo que tienes en «${calendario}», salvo lo marcado «Privado».`,
+    apagada: 'Quien administra todavía no enciende la sincronización: por ahora Puente no pone eventos en ningún calendario.',
+    elegiste: (calendario: string) => `Elegiste ${calendario}.`,
+    yaTieneDueno: 'Ese calendario ya es de otra persona.',
+    yaNoEsta: 'Ese calendario ya no está en la lista.',
+    noSeEligio: 'No se pudo elegir. Revisa tu conexión y vuelve a intentar.',
+    noSeCargo: 'No se pudo cargar tu calendario. Revisa tu conexión.',
+  },
   calendario: {
     titulo: 'Google Calendar',
     conectado: 'Conectado',

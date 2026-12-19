@@ -22,6 +22,8 @@ export type Borrador = {
   tema: string | null
   elegidos: string[]
   notas: string
+  // Solo en un rato ocupado: el grupo ve «Ocupado» en vez del título
+  privado: boolean
 }
 
 export type Errores = { titulo?: string; dia?: string; hora?: string }
@@ -47,6 +49,7 @@ export function borradorInicial(t: TextosCrear, desdeContacto?: Contacto, dia?: 
     tema: null,
     elegidos: [],
     notas: '',
+    privado: false,
   }
 }
 
@@ -67,6 +70,7 @@ export function borradorDe(evento: Evento): Borrador {
     tema: soloParaTema(evento) ? evento.tema : null,
     elegidos: [],
     notas: evento.notas ?? '',
+    privado: false,
   }
 }
 

@@ -70,6 +70,11 @@
   background: var(--panel);
 }
 
+/* Lo de tu Google Calendar no se abre */
+.ocupado[data-fijo] {
+  cursor: default;
+}
+
 .bloque[data-mio='true'] {
   border-color: var(--tinta);
   background: var(--tinta);
