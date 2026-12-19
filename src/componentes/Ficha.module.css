@@ -1,0 +1,42 @@
+.ficha {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  max-width: 100%;
+  height: 36px;
+  padding: 0 12px;
+  border: 1.5px solid var(--regla);
+  border-radius: 18px;
+  background: transparent;
+  color: var(--tinta);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ficha svg {
+  flex: none;
+}
+
+/* Se ve de 36 px y se toca en 44 */
+.ficha::after {
+  content: '';
+  position: absolute;
+  inset: -4px -2px;
+}
+
+.ficha[data-puesta] {
+  border-color: var(--tinta);
+  background: var(--tinta);
+  color: var(--fondo);
+}
+
+.texto {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

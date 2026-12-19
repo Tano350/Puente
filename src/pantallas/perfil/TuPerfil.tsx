@@ -10,6 +10,7 @@ import { useAviso } from '../../componentes/useAviso.ts'
 import { useEsComputador } from '../../componentes/useEsComputador.ts'
 import { useConectado } from '../../datos/conexion.ts'
 import { conectarCalendario, guardarAccesoAlVolver, useCalendarioConectado } from '../../datos/calendario.ts'
+import { useTuCalendario } from '../../datos/agendas.ts'
 import { usePersonas } from '../../datos/consultas.ts'
 import { activarAvisos, esIPhone, estaInstalada, marcarInstalada, pedirInstalar } from '../../datos/dispositivo.ts'
 import { rangoCorto } from '../../datos/fechas.ts'
@@ -277,6 +278,7 @@ export function TuPerfil() {
   const pendiente = useCuantoSinSubir()
   const hayPendiente = pendiente.gastos + pendiente.notas + pendiente.otros > 0
   const { data: conectado = false } = useCalendarioConectado(sesion.tipo === 'dentro' && sesion.persona.administra)
+  const { paso: pasoCalendario } = useTuCalendario()
   useEffect(() => {
     if (location.state) navigate(location.pathname, { replace: true, state: null })
   }, [location, navigate])
@@ -310,14 +312,16 @@ export function TuPerfil() {
   }
 
   // Sin señal, las filas que necesitan conexión salen atenuadas (y al tocarlas dicen por qué); Idioma, Modo oscuro e Instalar siguen normales
-  const fila = (contenido: ReactNode, necesitaConexion = false) => (
-    <div className={estilos.fila} data-sin-red={necesitaConexion && !hayConexion}>
+  const fila = (contenido: ReactNode, necesitaConexion = false, pendiente = false) => (
+    <div className={estilos.fila} data-sin-red={necesitaConexion && !hayConexion} data-pendiente={pendiente}>
       {contenido}
     </div>
   )
   const filas = (
     <>
       {fila(<Fila etiqueta={textos.fechas.titulo} valor={persona.llega && persona.vuelve ? rangoCorto(persona.llega, persona.vuelve) : t.falta} onClick={() => abrir('fechas')} />, true)}
+      {/* Para todos: cada uno elige su calendario; mientras falta algo, el valor se resalta */}
+      {fila(<Fila etiqueta={textos.tuCalendario.titulo} valor={pasoCalendario ? textos.tuCalendario.estados[pasoCalendario] : undefined} onClick={() => navigate('/perfil/calendario')} />, false, pasoCalendario !== null && pasoCalendario !== 'listo')}
       {fila(<Fila etiqueta={t.idioma} valor={nombreDelIdioma(idioma)} onClick={() => setEligiendoIdioma((abierta) => !abierta)} />)}
       {/* Solo en este dispositivo, como el teléfono: se puede querer claro en uno y oscuro en otro */}
       {fila(<FilaInterruptor etiqueta={t.modoOscuro} activo={tema === 'oscuro'} onCambio={(oscuro) => cambiarTema(oscuro ? 'oscuro' : 'claro')} />)}

@@ -6,6 +6,8 @@ import type { ValorDelDolar } from './dolar.ts'
 import type { Gasto, Pago, Parte, Rendicion } from './gastos.ts'
 import type { Asignado, Tarea } from './estadoTareas.ts'
 import type { Interesado, Tema } from './intereses.ts'
+import type { FilaAgenda, MiCalendario } from './agendas.ts'
+import type { CalendarioMio, EventoMio, MisCalendarios } from './misCalendarios.ts'
 import { hoyEnCalifornia, momento, sumarDias, VIAJE } from './fechas.ts'
 
 // Solo en desarrollo: personas de ejemplo del lienzo, para revisar pantallas sin entrar con Google.
@@ -42,12 +44,16 @@ function persona(id: string, nombre: string, carrera: string, llega: number, vue
     entro_en: '2026-11-01T12:00:00Z',
     sacada_en: null,
     bienvenida_en: '2026-11-01T12:05:00Z',
+    aviso_agenda_en: '2027-01-05T12:00:00Z',
     avisos: { eventos: true, cambios: true, espera: true, recordatorio: true, contacto: true, pago: true },
     ...extra,
   }
 }
 
-const sinEntrar: Partial<Persona> = { usuario: null, entro_en: null, nombre: null, carrera: null, llega: null, vuelve: null, bienvenida_en: null }
+const sinEntrar: Partial<Persona> = { usuario: null, entro_en: null, nombre: null, carrera: null, llega: null, vuelve: null, bienvenida_en: null, aviso_agenda_en: null }
+
+// En desarrollo, ?agenda=nueva: Josefa todavía no ve el aviso «Ahora el grupo ve tu agenda»
+const agendaNueva = import.meta.env.DEV && new URLSearchParams(window.location.search).get('agenda') === 'nueva'
 
 export function personaDeMaqueta(): Persona {
   const josefa = persona('josefa.contreras', 'Josefa Contreras', 'Ingeniería Civil', 4, 29, {
@@ -56,7 +62,8 @@ export function personaDeMaqueta(): Persona {
     // Como si viniera de Google, para probar "Usar la de Google"
     foto_google: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#8fa3b8"/><circle cx="32" cy="26" r="12" fill="#e7c3a1"/><rect x="16" y="42" width="32" height="26" rx="12" fill="#3f6fa0"/></svg>')}`,
   })
-  if (modoMaqueta === 'nueva') return { ...josefa, carrera: null, emprendimiento: null, emprendimiento_texto: null, objetivos: null, linkedin: null, llega: null, vuelve: null, bienvenida_en: null }
+  if (modoMaqueta === 'nueva') return { ...josefa, carrera: null, emprendimiento: null, emprendimiento_texto: null, objetivos: null, linkedin: null, llega: null, vuelve: null, bienvenida_en: null, aviso_agenda_en: null }
+  if (agendaNueva) return { ...josefa, aviso_agenda_en: null }
   // ?maqueta=miembro: la misma Josefa, pero sin administrar (para ver lo que no puede cambiar)
   if (modoMaqueta === 'miembro') return { ...josefa, administra: false }
   return josefa
@@ -81,7 +88,7 @@ export function personasDeMaqueta(): Persona[] {
     persona('martina.vidal', 'Martina Vidal', 'Ingeniería Comercial', 3, 29, perfil('Lazo', 'Una app para coordinar el cuidado de adultos mayores.', 'Validar Lazo con startups de salud y entender cómo cobran.', 'linkedin.com/in/martina-vidal')),
     persona('paula.torres', 'Paula Torres', 'Ingeniería Comercial', 4, 32, perfil('Ropa Circular', 'Arriendo de ropa de trabajo para empresas.', 'Conocer marcas de moda circular y cómo miden su impacto.', 'linkedin.com/in/paula-torres')),
     persona('sofia.mendez', 'Sofía Méndez', 'Ingeniería Civil', 6, 35, perfil('Andes Dron', 'Drones para revisar torres eléctricas.', 'Aprender de startups de drones y buscar clientes en energía.', 'linkedin.com/in/sofia-mendez')),
-    persona('vicente.morales', 'Vicente Morales', 'Ingeniería Civil', 4, 25),
+    persona('vicente.morales', 'Vicente Morales', 'Ingeniería Civil', 4, 25, { aviso_agenda_en: null }),
     persona('tomas.fuenzalida', 'Tomás Fuenzalida', 'Ingeniería Comercial', 14, 50, sinEntrar),
     persona('martin.ossa', 'Martín Ossa', 'Ingeniería Comercial', 4, 29, { ...sinEntrar, invitada_en: '2026-11-02T12:00:00Z' }),
   ]
@@ -97,7 +104,7 @@ let contactos: Contacto[] | null = null
 let notas: Nota[] | null = null
 
 function contacto(id: string, nombre: string, organizacion: string, responsable: string, etapa: Contacto['etapa'], etapaEn: string, canal: Contacto['canal'], dato: string, extra: Partial<Contacto> = {}): Contacto {
-  return { id, nombre, organizacion, responsable, etapa, etapa_en: `${etapaEn}T15:00:00Z`, canal, dato, personal: false, asignado_por: null, creado_por: responsable, creado_en: '2026-11-10T15:00:00Z', ...extra }
+  return { id, nombre, organizacion, responsable, etapa, etapa_en: `${etapaEn}T15:00:00Z`, canal, dato, personal: false, siguiente_paso: null, siguiente_fecha: null, asignado_por: null, creado_por: responsable, creado_en: '2026-11-10T15:00:00Z', ...extra }
 }
 
 export function contactosDeMaqueta(): Contacto[] {
@@ -105,18 +112,18 @@ export function contactosDeMaqueta(): Contacto[] {
     contacto('camila', 'Camila Reyes', 'Stripe', 'tomas.fuenzalida', 'por_contactar', '2027-01-10', 'correo', 'camila.reyes@example.com', { creado_por: 'diego.larrain', asignado_por: 'diego.larrain' }),
     contacto('emily', 'Emily Davis', 'Lightspeed', 'paula.torres', 'por_contactar', '2027-01-09', 'linkedin', 'linkedin.com/in/emily-davis'),
     contacto('kevin', 'Kevin Park', 'StartX', 'sofia.mendez', 'por_contactar', '2027-01-06', 'correo', 'kevin.park@example.com'),
-    contacto('matias', 'Matías Lagos', 'NVIDIA', 'josefa.contreras', 'por_contactar', '2027-01-11', 'linkedin', 'linkedin.com/in/matias-lagos', { creado_por: 'diego.larrain', asignado_por: 'diego.larrain' }),
+    contacto('matias', 'Matías Lagos', 'NVIDIA', 'josefa.contreras', 'por_contactar', '2027-01-11', 'linkedin', 'linkedin.com/in/matias-lagos', { creado_por: 'diego.larrain', asignado_por: 'diego.larrain', siguiente_paso: 'Pedirle a Diego que nos presente' }),
     contacto('david', 'David Levin', 'Airbnb', 'diego.larrain', 'contactado', '2026-12-01', 'linkedin', 'linkedin.com/in/david-levin'),
     contacto('nicolas', 'Nicolás Vidal', 'Google', 'catalina.perez', 'contactado', '2026-12-05', 'telefono', '+1 650 555 0142'),
     contacto('rodrigo', 'Rodrigo Pérez', 'NotCo', 'josefa.contreras', 'contactado', '2026-11-28', 'correo', 'rodrigo.perez@example.com', { personal: true }),
     contacto('sarah', 'Sarah Kim', 'Y Combinator', 'joaquin.soto', 'contactado', '2026-12-09', 'linkedin', 'linkedin.com/in/sarah-kim'),
-    contacto('felipe', 'Felipe Araya', 'Cornershop by Uber', 'josefa.contreras', 'respondio', '2026-12-10', 'correo', 'felipe.araya@example.com'),
-    contacto('valentina', 'Valentina Ortiz', 'Platanus', 'catalina.perez', 'respondio', '2026-11-20', 'telefono', '+56 9 5555 0199'),
+    contacto('felipe', 'Felipe Araya', 'Cornershop by Uber', 'josefa.contreras', 'respondio', '2026-12-10', 'correo', 'felipe.araya@example.com', { siguiente_paso: 'Proponerle dos horarios para juntarnos', siguiente_fecha: '2027-01-11' }),
+    contacto('valentina', 'Valentina Ortiz', 'Platanus', 'catalina.perez', 'respondio', '2026-11-20', 'telefono', '+56 9 5555 0199', { siguiente_paso: 'Mandarle la presentación del equipo', siguiente_fecha: '2027-01-15' }),
     contacto('ana', 'Ana Rojas', 'Stripe', 'josefa.contreras', 'reunion_agendada', '2026-12-04', 'linkedin', 'linkedin.com/in/ana-rojas'),
     contacto('andrea', 'Andrea Fuentes', 'Figma', 'josefa.contreras', 'reunion_agendada', '2027-01-08', 'correo', 'andrea.fuentes@example.com'),
     contacto('priya', 'Priya Raman', 'Sequoia Capital', 'diego.larrain', 'reunion_agendada', '2027-01-05', 'correo', 'priya.raman@example.com'),
     contacto('javier', 'Javier Muñoz', 'Apple', 'martina.vidal', 'reunion_hecha', '2027-01-08', 'correo', 'javier.munoz@example.com'),
-    contacto('laura', 'Laura Chen', 'Plug and Play', 'josefa.contreras', 'reunion_hecha', '2027-01-12', 'correo', 'laura.chen@example.com'),
+    contacto('laura', 'Laura Chen', 'Plug and Play', 'josefa.contreras', 'reunion_hecha', '2027-01-12', 'correo', 'laura.chen@example.com', { siguiente_paso: 'Darle las gracias y pedirle el contacto de su socio', siguiente_fecha: '2027-01-20' }),
     contacto('daniela', 'Daniela Soto', 'Meta', 'andres.cifuentes', 'descartado', '2026-12-04', 'linkedin', 'linkedin.com/in/daniela-soto'),
   ]
   return contactos
@@ -219,7 +226,7 @@ export function datosDeMaqueta(): Datos {
     },
     eventos,
     asistentes,
-    ocupados: [{ id: 'clase-online', persona: YO, titulo: 'Clase online', inicio: momento(dia(15), '15:00'), fin: momento(dia(15), '16:00') }],
+    ocupados: [{ id: 'clase-online', persona: YO, titulo: 'Clase online', inicio: momento(dia(15), '15:00'), fin: momento(dia(15), '16:00'), privado: true }],
     notasReunion: [{ evento: 'cafe-laura', autor: YO, aprendi: 'Plug and Play busca startups de logística para su programa de primavera.', sigue: 'Mandarle el deck antes del viernes.', escrita_en: '2027-01-12T19:00:00Z' }],
   }
   return agenda
@@ -228,14 +235,21 @@ export function datosDeMaqueta(): Datos {
 // Google Calendar (solo quien administra): los calendarios del viaje que ve en su cuenta y si la sincronización está encendida.
 // El tuyo es tuyo; Diego te dio permiso para hacer cambios y Martina solo para ver.
 let calendarios: Calendario[] | null = null
-let sincroniza = false
+const estadoCalendario = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('calendario') : null
+// Con ?calendario= la sincronización parte encendida, para ver el aviso de la Agenda
+let sincroniza = estadoCalendario !== null
 
 export function calendariosDeMaqueta(): Calendario[] {
-  calendarios ??= [
-    { google_id: 'cal-josefa', nombre: 'Josefa: The Bridge', permiso: 'owner', persona: YO, visto_en: '2027-01-12T18:00:00Z' },
+  if (calendarios) return calendarios
+  const josefa: Calendario = { google_id: 'cal-josefa', nombre: 'Josefa: The Bridge', permiso: 'owner', persona: YO, visto_en: '2027-01-12T18:00:00Z' }
+  const otros: Calendario[] = [
     { google_id: 'cal-diego', nombre: 'Diego: The Bridge', permiso: 'writer', persona: null, visto_en: '2027-01-12T18:00:00Z' },
     { google_id: 'cal-martina', nombre: 'Martina: The bridge', permiso: 'reader', persona: null, visto_en: '2027-01-12T18:00:00Z' },
   ]
+  if (estadoCalendario === 'compartir') calendarios = otros.map((c) => ({ ...c, persona: c.google_id === 'cal-diego' ? DIEGO : MARTINA }))
+  else if (estadoCalendario === 'elegir') calendarios = [{ ...josefa, persona: null }, ...otros]
+  else if (estadoCalendario === 'permiso') calendarios = [{ ...josefa, permiso: 'reader' }, ...otros]
+  else calendarios = [josefa, ...otros]
   return calendarios
 }
 
@@ -244,7 +258,119 @@ export function cambiarCalendariosDeMaqueta(cambiar: (lista: Calendario[]) => Ca
 }
 
 export function sincronizacionDeMaqueta(): Sincronizacion {
-  return { unica: true, activa: sincroniza, ultima_vez: sincroniza ? '2027-01-12T18:11:00Z' : null, errores: 0 }
+  return { unica: true, activa: sincroniza, ultima_vez: sincroniza ? '2027-01-12T18:11:00Z' : null, errores: 0, cuenta: CUENTA, buscada_en: null }
+}
+
+// ---------- La agenda de cada uno ----------
+// La cuenta de Google de quien administra, con la que cada uno comparte su calendario
+const CUENTA = 'diego.larrain@example.com'
+
+// Tu calendario, como lo da mi_calendario() en la base
+export function miCalendarioDeMaqueta(): MiCalendario {
+  const mio = calendariosDeMaqueta().find((c) => c.persona === YO)
+  return { google_id: mio?.google_id ?? null, nombre: mio?.nombre ?? null, permiso: mio?.permiso ?? null, encontrado: mio ? true : null, activa: sincroniza, cuenta: CUENTA }
+}
+
+export function calendariosLibresDeMaqueta(): { google_id: string; nombre: string }[] {
+  return calendariosDeMaqueta()
+    .filter((c) => c.persona === null)
+    .map(({ google_id, nombre }) => ({ google_id, nombre }))
+}
+
+// Como elegir_mi_calendario(): el que tenías queda sin dueño
+export function elegirCalendarioDeMaqueta(googleId: string) {
+  cambiarCalendariosDeMaqueta((lista) => lista.map((c) => (c.google_id === googleId ? { ...c, persona: YO } : c.persona === YO ? { ...c, persona: null } : c)))
+}
+
+// «Mis calendarios»: una cuenta de Google de ejemplo, que parte sin conectar
+let misCalendarios: MisCalendarios = { disponible: true, conectado: false, elegidos: [], puedeCopiar: false, copiarEn: null }
+export const misCalendariosDeMaqueta = () => misCalendarios
+export const cambiarMisCalendariosDeMaqueta = (cambios: Partial<MisCalendarios>) => void (misCalendarios = { ...misCalendarios, ...cambios })
+export const calendariosMiosDeMaqueta: CalendarioMio[] = [
+  { id: 'personal', titulo: 'Personal', recibeCopias: true },
+  { id: 'viaje', titulo: 'Viaje', recibeCopias: false },
+]
+export function eventosMiosDeMaqueta(): EventoMio[] {
+  const deCada: Record<string, EventoMio[]> = {
+    personal: [
+      { id: 'casa', title: 'Llamada con la casa', start: momento('2027-01-12', '12:15'), end: momento('2027-01-12', '12:45') },
+      { id: 'estudio', title: 'Estudiar', start: momento('2027-01-14', '17:30'), end: momento('2027-01-14', '18:30') },
+    ],
+    viaje: [{ id: 'auto', title: 'Arriendo del auto', start: '2027-01-12', end: '2027-01-14' }],
+  }
+  return misCalendarios.elegidos.flatMap((id) => deCada[id] ?? [])
+}
+
+// Lo de tu Google Calendar: el título que tiene en Google, si allá es privado y lo marcado «Privado» en Puente
+type DeGoogle = { evento: string; serie: string | null; inicio: string; fin: string; enGoogle: string; privadoEnGoogle: boolean; marca: boolean | null }
+// Lo de los demás, ya leído: de su Google Calendar o sus ratos, y si es privado
+type Ajeno = { persona: string; origen: 'google' | 'rato'; inicio: string; fin: string; titulo: string; privado: boolean }
+let deGoogle: DeGoogle[] | null = null
+let ajenos: Ajeno[] | null = null
+
+function lasDeMaqueta() {
+  const dia = (n: number) => `2027-01-${String(n).padStart(2, '0')}`
+  const cuando = (d: number, desde: string, hasta: string) => ({ inicio: momento(dia(d), desde), fin: momento(dia(d), hasta) })
+  deGoogle ??= [
+    { evento: 'g-banco', serie: null, ...cuando(12, '12:15', '12:45'), enGoogle: 'Llamar al banco', privadoEnGoogle: false, marca: null },
+    { evento: 'g-familia', serie: null, ...cuando(12, '14:30', '15:30'), enGoogle: 'Llamada con mi familia', privadoEnGoogle: false, marca: true },
+    { evento: 'g-pitch', serie: null, ...cuando(13, '18:00', '19:00'), enGoogle: 'Preparar el pitch', privadoEnGoogle: false, marca: null },
+    { evento: 'g-medico', serie: null, ...cuando(14, '08:00', '09:00'), enGoogle: 'Médico', privadoEnGoogle: true, marca: null },
+    { evento: 'g-ingles-15', serie: 'g-ingles', ...cuando(15, '18:00', '19:00'), enGoogle: 'Clase de inglés', privadoEnGoogle: false, marca: null },
+    { evento: 'g-ingles-16', serie: 'g-ingles', ...cuando(16, '18:00', '19:00'), enGoogle: 'Clase de inglés', privadoEnGoogle: false, marca: null },
+  ]
+  const g = (persona: string, d: number, desde: string, hasta: string, titulo: string, privado = false): Ajeno => ({ persona, origen: 'google', ...cuando(d, desde, hasta), titulo, privado })
+  const r = (persona: string, d: number, desde: string, hasta: string, titulo: string, privado = false): Ajeno => ({ persona, origen: 'rato', ...cuando(d, desde, hasta), titulo, privado })
+  ajenos ??= [
+    r(ANDRES, 12, '10:30', '11:30', 'Llamada con un inversionista'),
+    g(BENJAMIN, 12, '10:00', '12:00', 'Clases de inglés', true),
+    g(CATALINA, 12, '15:00', '16:30', 'Mentoría de Aula Viva'),
+    g(DIEGO, 12, '12:15', '12:50', 'Llamada con mi socio'),
+    r(DIEGO, 12, '16:00', '17:00', 'Revisar contrato', true),
+    r(FLORENCIA, 12, '11:00', '12:30', 'Entrevista con un médico'),
+    g(IGNACIO, 12, '14:00', '15:00', 'Dentista', true),
+    g(JOAQUIN, 12, '15:30', '16:30', 'Llamada con un restaurante'),
+    g(MARTINA, 12, '08:00', '09:00', 'Yoga'),
+    r(MARTINA, 12, '16:30', '18:00', 'Escribir la propuesta'),
+    r(PAULA, 12, '08:30', '09:30', 'Gimnasio'),
+    g(SOFIA, 12, '15:00', '16:00', 'Llamada con Andes Dron'),
+    r(VICENTE, 12, '10:00', '11:00', 'Llamada con mi mamá'),
+    g(DIEGO, 13, '09:00', '10:00', 'Llamada con Bodega Viva'),
+    r(CATALINA, 13, '16:00', '17:00', 'Preparar el taller', true),
+    g(ANDRES, 14, '13:00', '14:00', 'Almuerzo con un cliente'),
+    g(SOFIA, 15, '14:00', '15:30', 'Clase online'),
+  ]
+  return { deGoogle, ajenos }
+}
+
+// Como agendas() en la base: lo tuyo completo; de los demás, el título solo si no es privado y ya tocaron «Entendido»
+export function agendasDeMaqueta(desde: string, hasta: string): FilaAgenda[] {
+  const { deGoogle, ajenos } = lasDeMaqueta()
+  const abierta = new Map(personasDeMaqueta().filter((p) => !p.sacada_en).map((p) => [p.id, p.aviso_agenda_en !== null]))
+  const dentro = (x: { inicio: string; fin: string }) => x.inicio < hasta && x.fin > desde
+  const tienesCalendario = calendariosDeMaqueta().some((c) => c.persona === YO)
+  const mias: FilaAgenda[] = [
+    ...(tienesCalendario ? deGoogle : []).filter(dentro).map((x): FilaAgenda => {
+      const privado = x.marca ?? x.privadoEnGoogle
+      return { persona: YO, origen: 'google', id: x.evento, inicio: x.inicio, fin: x.fin, titulo: privado ? null : x.enGoogle, privado, cambiable: true }
+    }),
+    ...datosDeMaqueta()
+      .ocupados.filter((o) => o.persona === YO && dentro(o))
+      .map((o): FilaAgenda => ({ persona: YO, origen: 'rato', id: o.id, inicio: o.inicio, fin: o.fin, titulo: o.titulo, privado: o.privado, cambiable: true })),
+  ]
+  const deLosDemas = ajenos
+    .filter((x) => abierta.has(x.persona) && dentro(x))
+    .map((x): FilaAgenda => ({ persona: x.persona, origen: x.origen, id: null, inicio: x.inicio, fin: x.fin, titulo: x.privado || !abierta.get(x.persona) ? null : x.titulo, privado: false, cambiable: false }))
+  return [...mias, ...deLosDemas].sort((a, b) => a.persona.localeCompare(b.persona) || a.inicio.localeCompare(b.inicio))
+}
+
+// Como marcar_privado_google(): vale para toda la serie; de vuelta a visible, el título vuelve en la próxima pasada
+export function marcarPrivadoGoogleDeMaqueta(evento: string, privado: boolean) {
+  const { deGoogle } = lasDeMaqueta()
+  const este = deGoogle.find((x) => x.evento === evento)
+  if (!este) throw new Error('Eso ya no está en tu calendario.')
+  const objetivo = este.serie ?? este.evento
+  for (const x of deGoogle) if ((x.serie ?? x.evento) === objetivo) x.marca = privado
 }
 
 export function cambiarSincronizacionDeMaqueta(activa: boolean) {
@@ -265,21 +391,21 @@ export function gastosDeMaqueta(): DatosGastos {
   // Partes iguales: los centavos que sobran van a los primeros
   const igual = (monto: number, quienes: string[]): [string, number][] =>
     quienes.map((persona, i) => [persona, Math.floor(monto / quienes.length) + (i < monto % quienes.length ? 1 : 0)])
-  const ejemplos: [id: string, fecha: string, titulo: string, categoria: string, monto: number, pago: string, division: string, partes: [string, number][], boleta?: string][] = [
+  const ejemplos: [id: string, fecha: string, titulo: string, categoria: string, monto: number, pago: string, division: string, partes: [string, number][], boleta?: string | null, tema?: string][] = [
     ['uber', '2027-01-12', 'Uber al Plug and Play', 'auto', 3840, YO, 'iguales', igual(3840, [YO, CATALINA, DIEGO, MARTINA])],
     ['cafe-laura', '2027-01-12', 'Café con Laura Chen', 'cafe', 1450, YO, 'solo', [[YO, 1450]]],
     ['cena', '2027-01-11', 'Cena en Palo Alto', 'comida', 31200, MARTINA, 'exactos', [[YO, 4100], [CATALINA, 3500], [DIEGO, 4400], [IGNACIO, 3800], [JOAQUIN, 3600], [MARTINA, 4000], [PAULA, 3000], [SOFIA, 4800]]],
-    ['super', '2027-01-11', 'Supermercado', 'super', 12680, DIEGO, 'iguales', igual(12680, [DIEGO, CATALINA, YO, MARTINA, PAULA, SOFIA]), 'super/boleta.jpg'],
+    ['super', '2027-01-11', 'Supermercado', 'super', 12680, DIEGO, 'iguales', igual(12680, [DIEGO, CATALINA, YO, MARTINA, PAULA, SOFIA]), 'super/boleta.jpg', 'casa'],
     ['museo', '2027-01-11', 'Entradas al Computer History Museum', 'entrada', 9000, JOAQUIN, 'iguales', igual(9000, [JOAQUIN, IGNACIO, VICENTE, ANDRES, BENJAMIN, FLORENCIA])],
     ['caltrain', '2027-01-10', 'Caltrain a San Francisco', 'tren', 2800, CATALINA, 'iguales', igual(2800, [YO, CATALINA, DIEGO, MARTINA])],
     ['bicis', '2027-01-10', 'Arriendo de bicicletas', 'bici', 4500, YO, 'iguales', igual(4500, [YO, MARTINA, SOFIA])],
-    ['airbnb', '2027-01-05', 'Airbnb de la primera semana', 'alojamiento', 7367 * todos.length, DIEGO, 'iguales', igual(7367 * todos.length, todos)],
+    ['airbnb', '2027-01-05', 'Airbnb de la primera semana', 'alojamiento', 7367 * todos.length, DIEGO, 'iguales', igual(7367 * todos.length, todos), null, 'casa'],
   ]
   cuentas = {
     // Dentro de un día, el primero de la lista es el último anotado
-    gastos: ejemplos.map(([id, fecha, titulo, categoria, monto, pago, division, , boleta], i) => {
+    gastos: ejemplos.map(([id, fecha, titulo, categoria, monto, pago, division, , boleta, tema], i) => {
       const cuando = `${fecha}T${String(23 - i).padStart(2, '0')}:00:00Z`
-      return { id, titulo, categoria, monto, fecha, pagado_por: pago, division, boleta: boleta ?? null, boleta_por: boleta ? pago : null, creado_por: pago, creado_en: cuando, cambiado_en: cuando, borrado_en: null, pesos: null, dolar: null, dolar_a_mano: false }
+      return { id, titulo, categoria, monto, fecha, pagado_por: pago, division, boleta: boleta ?? null, boleta_por: boleta ? pago : null, creado_por: pago, creado_en: cuando, cambiado_en: cuando, borrado_en: null, pesos: null, dolar: null, dolar_a_mano: false, tema: tema ?? null }
     }),
     partes: ejemplos.flatMap(([gasto, , , , , , , partes]) => partes.map(([persona, monto]) => ({ gasto, persona, monto, pesos: null }))),
     pagos: [],

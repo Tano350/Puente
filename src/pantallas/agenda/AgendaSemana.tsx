@@ -2,7 +2,7 @@ import { useState, type CSSProperties } from 'react'
 import type { Evento, Ocupado } from '../../datos/eventos.ts'
 import { CHILE, conMayuscula, diaLargo, hora, momento } from '../../datos/fechas.ts'
 import { useTextos } from '../../textos.ts'
-import { acomodar, horasDe, lugarYCiudad, type Pieza } from './AgendaDatos.ts'
+import { acomodar, esDeTodoElDia, horasDe, lugarYCiudad, type Pieza } from './AgendaDatos.ts'
 import { AgendaRato } from './AgendaRato.tsx'
 import estilos from './AgendaSemana.module.css'
 
@@ -20,14 +20,17 @@ type Props = {
 }
 
 // Las 7 columnas con horas. Lo tuyo va lleno, lo de los demás con borde y lo siguiente a lo que vas en acento.
-// Tocar un día lo abre en la vista Día; tocar un rato ocupado abre su hoja.
+// Tocar un día lo abre en la vista Día; tocar un rato ocupado tuyo abre su hoja (lo de Google no se abre).
 export function AgendaSemana({ dias, piezas, computador, chile, hoy, ahora, soloVoy, elegido, onAbrir, onDia }: Props) {
   const textos = useTextos()
   const tv = textos.agenda.vista
   const [rato, setRato] = useState<Ocupado | null>(null)
   // Px por hora: en el celular la semana entera cabe en la pantalla
   const alto = computador ? 42 : 30
-  const [primera, ultima] = horasDe(dias.flatMap((d) => piezas.get(d) ?? []))
+  // Lo de todo el día va en una fila aparte, bajo los días
+  const deTodoElDia = (d: string) => (piezas.get(d) ?? []).filter(esDeTodoElDia)
+  const conHora = (d: string) => (piezas.get(d) ?? []).filter((p) => !esDeTodoElDia(p))
+  const [primera, ultima] = horasDe(dias.flatMap(conHora))
   const horas = Array.from({ length: ultima - primera }, (_, i) => primera + i)
   const [ahoraH, ahoraM] = hora(ahora).split(':').map(Number)
   const ahoraMin = ahoraH * 60 + ahoraM
@@ -45,26 +48,28 @@ export function AgendaSemana({ dias, piezas, computador, chile, hoy, ahora, solo
       width: `calc(${100 / columnas}% - 2 * var(--margen))`,
     }
     const desde = hora(p.inicio)
-    if (p.tipo === 'ocupado')
+    if (p.tipo === 'ocupado') {
+      const dentro = computador && (
+        <>
+          <span className={estilos.bloqueHora}>{desde}</span>
+          <span className={estilos.bloqueTitulo}>{p.titulo}</span>
+        </>
+      )
+      const etiqueta = textos.agenda.rato.ocupadoDe(p.titulo, desde, hora(p.fin))
+      // Lo de tu Google Calendar no se abre: su candado está en el Día
+      const rato = p.ocupado
+      if (!rato)
+        return (
+          <span key={p.id} role="img" className={estilos.ocupado} style={lugar} aria-label={etiqueta} data-pasada={p.pasada} data-fijo>
+            {dentro}
+          </span>
+        )
       return (
-        <button
-          key={p.id}
-          type="button"
-          className={estilos.ocupado}
-          style={lugar}
-          aria-label={textos.agenda.rato.ocupadoDe(p.titulo, desde, hora(p.fin))}
-          aria-haspopup="dialog"
-          data-pasada={p.pasada}
-          onClick={() => setRato(p.ocupado)}
-        >
-          {computador && (
-            <>
-              <span className={estilos.bloqueHora}>{desde}</span>
-              <span className={estilos.bloqueTitulo}>{p.titulo}</span>
-            </>
-          )}
+        <button key={p.id} type="button" className={estilos.ocupado} style={lugar} aria-label={etiqueta} aria-haspopup="dialog" data-pasada={p.pasada} onClick={() => setRato(rato)}>
+          {dentro}
         </button>
       )
+    }
     const sitio = computador && largo >= 80 ? lugarYCiudad(p.evento) : ''
     // En un bloque corto la rejilla ya marca la hora: va solo el nombre, hasta en dos líneas.
     // En uno largo van la hora y el nombre (en el celular, el nombre en las líneas que caben bajo la hora)
@@ -117,6 +122,20 @@ export function AgendaSemana({ dias, piezas, computador, chile, hoy, ahora, solo
             </button>
           )
         })}
+        {dias.some((d) => deTodoElDia(d).length > 0) && (
+          <>
+            <span className={estilos.todoElDia}>{computador && tv.todoElDia}</span>
+            {dias.map((dia) => (
+              <div key={`todo ${dia}`} className={estilos.todoElDia} data-hoy={dia === hoy}>
+                {deTodoElDia(dia).map((p) => (
+                  <span key={p.id} role="img" className={estilos.entero} aria-label={`${p.titulo}, ${tv.todoElDia}`} data-pasada={p.pasada}>
+                    {computador && p.titulo}
+                  </span>
+                ))}
+              </div>
+            ))}
+          </>
+        )}
         <div className={estilos.horas} aria-hidden="true" style={{ height: horas.length * alto }}>
           {horas
             .filter((h) => computador || (h - primera) % 2 === 0)
@@ -129,7 +148,7 @@ export function AgendaSemana({ dias, piezas, computador, chile, hoy, ahora, solo
         </div>
         {dias.map((dia) => (
           <div key={dia} className={estilos.columna} data-hoy={dia === hoy}>
-            {acomodar(piezas.get(dia) ?? []).map(({ pieza, columna, columnas }) => bloque(pieza, columna, columnas))}
+            {acomodar(conHora(dia)).map(({ pieza, columna, columnas }) => bloque(pieza, columna, columnas))}
             {dia === hoy && ahoraMin >= primera * 60 && ahoraMin <= ultima * 60 && <span aria-hidden="true" className={estilos.ahora} style={{ top: y(ahoraMin) }} />}
           </div>
         ))}
@@ -150,7 +169,7 @@ export function AgendaSemana({ dias, piezas, computador, chile, hoy, ahora, solo
           {tv.ocupado}
         </span>
       </div>
-      <AgendaRato rato={rato} computador={computador} onCerrar={() => setRato(null)} />
+      <AgendaRato rato={rato && dias.some((d) => (piezas.get(d) ?? []).some((p) => p.id === rato.id)) ? rato : null} computador={computador} onCerrar={() => setRato(null)} />
     </>
   )
 }

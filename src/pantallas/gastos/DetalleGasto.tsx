@@ -23,6 +23,7 @@ import {
   valorDolar,
   type Gasto,
 } from '../../datos/gastos.ts'
+import { grupoVigente, useTemas } from '../../datos/intereses.ts'
 import { primerNombre } from '../../datos/nombres.ts'
 import { useSesion } from '../../datos/sesion.tsx'
 import { useSinSubir } from '../../datos/sinSenal.ts'
@@ -48,6 +49,7 @@ function Detalle({ gasto, computador, onCerrar, onEditar, onEliminado }: Props) 
   const { data: personas } = usePersonas()
   const { data: partes } = usePartes()
   const { data: rendiciones } = useRendiciones()
+  const { data: temas } = useTemas()
   const aviso = useAviso()
   const conectado = useConectado()
   const sinSubir = useSinSubir().has(gasto.id)
@@ -81,6 +83,7 @@ function Detalle({ gasto, computador, onCerrar, onEditar, onEliminado }: Props) 
   const tengoParte = solo || (suyas?.some((p) => p.persona === yo.id && p.monto > 0) ?? false)
   // La foto de la boleta la puede agregar cualquiera con parte, aunque no pueda cambiar el gasto
   const puedeFoto = puedeCambiarBoleta(gasto, yo, tengoParte)
+  const grupo = grupoVigente(gasto.tema ?? null, temas ?? [])
   const rindo = rindiendo ?? (rendiciones?.some((r) => r.gasto === gasto.id && r.persona === yo.id) ?? false)
 
   const persona = (id: string) => personas?.find((p) => p.id === id)
@@ -182,6 +185,12 @@ function Detalle({ gasto, computador, onCerrar, onEditar, onEliminado }: Props) 
               : relacion.tipo === 'solotuyo'
                 ? d.soloTuyo
                 : d.noParticipas}
+        </div>
+      )}
+      {grupo && (
+        <div className={estilos.grupo}>
+          <Icono nombre="grupo" medida={15} trazo={2} />
+          {grupo.nombre}
         </div>
       )}
     </>

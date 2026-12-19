@@ -1,0 +1,18 @@
+/* El aviso de una vez: una hoja de abajo con el texto y «Entendido» */
+.texto {
+  margin: 10px 0 0;
+  font-size: 17px;
+  line-height: 24px;
+}
+
+.boton {
+  margin-top: 20px;
+}
+
+.nota {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: center;
+  color: var(--sec);
+}

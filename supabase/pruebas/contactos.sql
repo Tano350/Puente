@@ -39,6 +39,13 @@ begin
     raise exception 'A pudo crear un contacto personal a cargo de B';
   exception when check_violation or insufficient_privilege then null;
   end;
+  update public.contactos set siguiente_paso = 'Confirmar recepción', siguiente_fecha = date '2027-01-15' where id = c1;
+  update public.contactos set siguiente_paso = 'Seguimiento privado de A' where id = c2;
+  begin
+    update public.contactos set siguiente_fecha = date '2027-01-15' where id = c3;
+    raise exception 'Se guardó una fecha sin próximo paso';
+  exception when check_violation then null;
+  end;
   insert into public.notas (contacto, texto, personal) values (c1, 'Nota personal de A', true);
   insert into public.notas (contacto, texto) values (c1, 'Nota de A');
 
@@ -50,6 +57,17 @@ begin
   if n <> 2 then raise exception 'B ve % contactos (esperaba 2: el personal de A no)', n; end if;
   select count(*) into n from public.notas where contacto = c1;
   if n <> 1 then raise exception 'B ve % notas de c1 (esperaba 1: la personal de A no)', n; end if;
+  select siguiente_paso into fila.siguiente_paso from public.contactos where id = c1;
+  if fila.siguiente_paso is distinct from 'Confirmar recepción' then raise exception 'B no ve el próximo paso compartido'; end if;
+  if exists (select 1 from public.contactos where id = c2 and siguiente_paso is not null) then
+    raise exception 'B pudo leer el próximo paso de un contacto personal de A';
+  end if;
+  update public.contactos set siguiente_paso = 'Intento sin permiso' where id = c1;
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'B pudo editar el seguimiento de un contacto ajeno'; end if;
+  update public.contactos set siguiente_paso = 'Acotar horario' where id = c3;
+  get diagnostics n = row_count;
+  if n <> 1 then raise exception 'B no pudo editar el seguimiento de un contacto a su cargo'; end if;
   update public.contactos set etapa = 'contactado' where id = c1;
   get diagnostics n = row_count;
   if n <> 0 then raise exception 'B pudo cambiar un contacto que no es suyo'; end if;

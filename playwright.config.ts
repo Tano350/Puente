@@ -2,7 +2,8 @@ import { defineConfig, devices } from '@playwright/test'
 
 // Recorridos de Puente: cada prueba abre la maqueta de desarrollo (?maqueta=…), que guarda en memoria
 // y parte de cero al cargar la página. Corren con el Edge instalado, en celular y en computador.
-const PUERTO = 5181
+// En una copia aparte (otra sesión puede tener el 5181 con otro código), otro puerto: PUERTO_RECORRIDOS=5191
+const PUERTO = Number(process.env.PUERTO_RECORRIDOS ?? 5181)
 
 export default defineConfig({
   testDir: './pruebas/recorridos',

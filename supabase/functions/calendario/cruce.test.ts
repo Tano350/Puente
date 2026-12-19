@@ -2,7 +2,7 @@
 // node --test "supabase/functions/calendario/*.test.ts"
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { aGoogle, cruzar, cruzarCalendarios, DESDE, HASTA, ratosOcupados, seEscribe, seLee, ventanaDeCruce, type CalendarioDe, type Entrada, type Evento, type Operacion, type Va } from './cruce.ts'
+import { aGoogle, cruzar, cruzarCalendarios, cuentaDe, DESDE, HASTA, MAX_TITULO, ratosOcupados, seEscribe, seLee, ventanaDeCruce, type CalendarioDe, type Entrada, type Evento, type Operacion, type RatoGoogle, type Va } from './cruce.ts'
 import type { CuerpoGoogle, EventoGoogle } from './google.ts'
 
 const AGENDA = 'https://puente-2027.vercel.app/agenda/'
@@ -77,8 +77,22 @@ test('Sin notas la descripción es solo el enlace, y el lugar junta lo que haya'
   assert.ok(!('location' in aGoogle(evento({ lugar: null, direccion: null }))))
 })
 
+// Como queda lo que escribió la función de antes, sin estas columnas
+const SIN_DETALLES = { evento: null, serie: null, titulo: null, privado_en_google: true }
+
+// Un rato de la clase de propio(), como queda guardado
+const clase = (evento: string, cambios: Partial<RatoGoogle> = {}): RatoGoogle => ({
+  inicio: '2027-01-12T17:00:00Z',
+  fin: '2027-01-12T18:00:00Z',
+  evento,
+  serie: null,
+  titulo: 'Clase online',
+  privado_en_google: false,
+  ...cambios,
+})
+
 test('Si nada cambió no hace nada, aunque Google devuelva las horas con desfase', () => {
-  const ocupados = [{ persona: 'vicente', inicio: '2027-01-12T17:00:00.000Z', fin: '2027-01-12T18:00:00.000Z' }]
+  const ocupados = [{ persona: 'vicente', ...clase('x1', { inicio: '2027-01-12T17:00:00.000Z', fin: '2027-01-12T18:00:00.000Z' }) }]
   assert.deepEqual(cruzar(entrada({ van: [va('vicente')], ocupados, listas: leidos({ 'cal-vicente': [copia(evento(), 'c1'), propio('x1')] }) })), [])
 })
 
@@ -168,7 +182,7 @@ test('Fuera de la ventana no hay copias', () => {
 test('Un calendario que no se pudo leer queda como estaba (ni copias ni ratos ocupados)', () => {
   const listas = leidos()
   listas.delete('cal-josefa')
-  const ocupados = [{ persona: 'josefa', inicio: '2027-01-12T17:00:00Z', fin: '2027-01-12T18:00:00Z' }]
+  const ocupados = [{ persona: 'josefa', ...clase('x1') }]
   assert.deepEqual(cruzar(entrada({ van: [va('josefa')], ocupados, listas })), [])
 })
 
@@ -186,22 +200,31 @@ test('Con permiso solo para ver no se escriben copias (las que ya están se deja
   const listas = leidos({ 'cal-josefa': lista })
   assert.deepEqual(cruzar(entrada({ calendarios: conPermisos({ josefa: 'reader' }), van: [va('vicente'), va('josefa')], listas })), [
     { tipo: 'crear', calendario: 'cal-vicente', cuerpo: CUERPO },
-    { tipo: 'ocupados', persona: 'josefa', ratos: [{ inicio: '2027-01-12T17:00:00Z', fin: '2027-01-12T18:00:00Z' }] },
+    { tipo: 'ocupados', persona: 'josefa', ratos: [clase('x1')] },
   ])
   // Aunque el evento se cancele, su copia en un calendario solo para ver se queda
   assert.deepEqual(cruzar(entrada({ eventos: [], calendarios: conPermisos({ josefa: 'reader' }), listas: leidos({ 'cal-josefa': [copia(evento(), 'c2')] }) })), [])
 })
 
-test('Con permiso solo de libre u ocupado se salta: ni copias ni ratos, y los ratos que tenía se borran', () => {
-  const ocupados = [{ persona: 'diego', inicio: '2027-01-12T17:00:00Z', fin: '2027-01-12T18:00:00Z' }]
-  // index.ts no lo lee; aunque llegara una lista, no se usa
+test('Con permiso solo de libre u ocupado: ni copias; los ratos salen de freeBusy, sin evento, sin título y como privados', () => {
+  const libre = (r: { inicio: string; fin: string }): RatoGoogle => ({ ...r, evento: null, serie: null, titulo: null, privado_en_google: true })
+  const bloque = { inicio: '2027-01-12T17:00:00Z', fin: '2027-01-12T18:00:00Z' }
+  const otro = { inicio: '2027-01-13T17:00:00Z', fin: '2027-01-13T19:00:00Z' }
+  const ocupados = [{ persona: 'diego', ...libre(bloque) }]
+  const calendariosDiego = conPermisos({ diego: 'freeBusyReader' })
+  // Aunque llegara una lista de eventos, no se usa: solo los bloques
   const listas = leidos({ 'cal-diego': [propio('x1')] })
-  assert.deepEqual(cruzar(entrada({ calendarios: conPermisos({ diego: 'freeBusyReader' }), van: [va('diego')], ocupados, listas })), [
-    { tipo: 'ocupados', persona: 'diego', ratos: [] },
+  assert.deepEqual(cruzar(entrada({ calendarios: calendariosDiego, van: [va('diego')], ocupados, listas, bloques: new Map([['cal-diego', [otro, bloque, bloque]]]) })), [
+    { tipo: 'ocupados', persona: 'diego', ratos: [libre(bloque), libre(otro)] },
   ])
+  // Los mismos bloques: nada que hacer
+  assert.deepEqual(cruzar(entrada({ calendarios: calendariosDiego, ocupados, bloques: new Map([['cal-diego', [bloque]]]) })), [])
+  // Si no se pudo preguntar, queda como estaba; si Google no deja (index.ts lo deja vacío), se borran
+  assert.deepEqual(cruzar(entrada({ calendarios: calendariosDiego, ocupados, listas })), [])
+  assert.deepEqual(cruzar(entrada({ calendarios: calendariosDiego, ocupados, bloques: new Map([['cal-diego', []]]) })), [{ tipo: 'ocupados', persona: 'diego', ratos: [] }])
 })
 
-test('Ocupado es solo lo que bloquea tiempo: sin copias de Puente, cancelados ni "disponible"; sin títulos', () => {
+test('Ocupado es solo lo que bloquea tiempo: sin copias de Puente, cancelados ni "disponible"; cada cosa con su id y su título', () => {
   const lista: EventoGoogle[] = [
     propio('clase'),
     propio('clase-repetida'),
@@ -216,23 +239,138 @@ test('Ocupado es solo lo que bloquea tiempo: sin copias de Puente, cancelados ni
     propio('viaje', { transparency: 'opaque', start: { date: '2027-03-13' }, end: { date: '2027-03-15' } }),
   ]
   assert.deepEqual(ratosOcupados(lista), [
-    { inicio: '2027-01-12T17:00:00Z', fin: '2027-01-12T18:00:00Z' },
-    { inicio: '2027-01-20T08:00:00Z', fin: '2027-01-21T08:00:00Z' },
-    { inicio: '2027-03-13T08:00:00Z', fin: '2027-03-15T07:00:00Z' },
+    clase('clase'),
+    clase('clase-repetida'),
+    clase('feriado', { inicio: '2027-01-20T08:00:00Z', fin: '2027-01-21T08:00:00Z' }),
+    clase('viaje', { inicio: '2027-03-13T08:00:00Z', fin: '2027-03-15T07:00:00Z' }),
   ])
+})
+
+test('Lo privado en Google (o sin detalles) queda sin título y como privado; lo demás, con título', () => {
+  const lista: EventoGoogle[] = [
+    propio('normal', { visibility: 'default' }),
+    propio('publico', { visibility: 'public', summary: '  Almuerzo  ' }),
+    propio('privado', { visibility: 'private', summary: 'Médico' }),
+    propio('confidencial', { visibility: 'confidential', summary: 'Entrevista' }),
+    // Con permiso de solo lectura, Google da lo privado sin título
+    propio('sin-detalles', { summary: undefined }),
+    propio('en-blanco', { summary: '   ' }),
+  ]
+  assert.deepEqual(ratosOcupados(lista), [
+    clase('confidencial', { titulo: null, privado_en_google: true }),
+    clase('en-blanco', { titulo: null, privado_en_google: true }),
+    clase('normal'),
+    clase('privado', { titulo: null, privado_en_google: true }),
+    clase('publico', { titulo: 'Almuerzo' }),
+    clase('sin-detalles', { titulo: null, privado_en_google: true }),
+  ])
+})
+
+test('El título se recorta a 200 caracteres, sin cortar uno por la mitad', () => {
+  const largo = 'a'.repeat(199) + '😀' + 'b'.repeat(50)
+  const [rato] = ratosOcupados([propio('x1', { summary: largo })])
+  assert.equal(MAX_TITULO, 200)
+  assert.equal([...(rato.titulo ?? '')].length, 200)
+  assert.equal(rato.titulo, 'a'.repeat(199) + '😀')
+  assert.equal(ratosOcupados([propio('x2', { summary: 'c'.repeat(200) })])[0].titulo, 'c'.repeat(200))
+})
+
+test('Una repetición lleva su serie; lo marcado «Privado» en Puente (por serie o por evento) queda sin título', () => {
+  const lista: EventoGoogle[] = [
+    propio('serie1_20270112', { recurringEventId: 'serie1' }),
+    propio('serie1_20270119', { recurringEventId: 'serie1', start: { dateTime: '2027-01-19T09:00:00-08:00' }, end: { dateTime: '2027-01-19T10:00:00-08:00' } }),
+    propio('suelto'),
+    propio('otro'),
+  ]
+  const semana = { inicio: '2027-01-19T17:00:00Z', fin: '2027-01-19T18:00:00Z' }
+  // Sin marcas: todo con título
+  assert.deepEqual(ratosOcupados(lista), [
+    clase('otro'),
+    clase('serie1_20270112', { serie: 'serie1' }),
+    clase('suelto'),
+    clase('serie1_20270119', { serie: 'serie1', ...semana }),
+  ])
+  // La marca de la serie vale para todas las veces; la de un evento, solo para ese. En Google siguen sin ser privados.
+  assert.deepEqual(ratosOcupados(lista, new Set(['serie1', 'suelto'])), [
+    clase('otro'),
+    clase('serie1_20270112', { serie: 'serie1', titulo: null }),
+    clase('suelto', { titulo: null }),
+    clase('serie1_20270119', { serie: 'serie1', titulo: null, ...semana }),
+  ])
+  // Una marca con el id de una repetición no tapa la serie (la base siempre marca la serie)
+  assert.equal(ratosOcupados(lista, new Set(['serie1_20270112']))[1].titulo, 'Clase online')
+})
+
+test('El cruce usa las marcas de cada calendario, y un cambio de título o de privacidad reescribe los ratos', () => {
+  const listas = leidos({ 'cal-vicente': [propio('x1')], 'cal-josefa': [propio('x1')] })
+  const guardado = [{ persona: 'vicente', ...clase('x1') }, { persona: 'josefa', ...clase('x1') }]
+  assert.deepEqual(cruzar(entrada({ listas, ocupados: guardado })), [])
+  // Marcado en el calendario de Vicente: solo a él se le borra el título
+  assert.deepEqual(cruzar(entrada({ listas, ocupados: guardado, privados: new Map([['cal-vicente', new Set(['x1'])]]) })), [
+    { tipo: 'ocupados', persona: 'vicente', ratos: [clase('x1', { titulo: null })] },
+  ])
+  // Cambió el título en Google
+  const renombrado = leidos({ 'cal-vicente': [propio('x1', { summary: 'Clase presencial' })], 'cal-josefa': [propio('x1')] })
+  assert.deepEqual(cruzar(entrada({ listas: renombrado, ocupados: guardado })), [
+    { tipo: 'ocupados', persona: 'vicente', ratos: [clase('x1', { titulo: 'Clase presencial' })] },
+  ])
+  // Se volvió privado en Google
+  const privado = leidos({ 'cal-vicente': [propio('x1')], 'cal-josefa': [propio('x1', { visibility: 'private' })] })
+  assert.deepEqual(cruzar(entrada({ listas: privado, ocupados: guardado })), [
+    { tipo: 'ocupados', persona: 'josefa', ratos: [clase('x1', { titulo: null, privado_en_google: true })] },
+  ])
+})
+
+test('Nunca sale un título de algo privado, se lea como se lea', () => {
+  const visibilidades = [undefined, 'default', 'public', 'private', 'confidential']
+  const lista = visibilidades.flatMap((visibility, i) => [
+    propio(`e${i}`, { visibility, summary: `Secreto ${i}` }),
+    propio(`r${i}`, { visibility, summary: `Serie ${i}`, recurringEventId: `s${i}` }),
+  ])
+  const marcados = new Set(['e1', 's2'])
+  for (const r of ratosOcupados(lista, marcados)) {
+    if (r.privado_en_google || marcados.has(r.serie ?? r.evento ?? '')) assert.equal(r.titulo, null, `${r.evento} no debería tener título`)
+    else assert.notEqual(r.titulo, null)
+  }
+  // Y con el cruce entero, con permisos de todo tipo
+  for (const permiso of ['owner', 'writer', 'reader', 'freeBusyReader']) {
+    const ops = cruzar(entrada({ calendarios: conPermisos({ vicente: permiso }), listas: leidos({ 'cal-vicente': lista }), privados: new Map([['cal-vicente', marcados]]), bloques: new Map([['cal-vicente', [{ inicio: '2027-01-12T17:00:00Z', fin: '2027-01-12T18:00:00Z' }]]]) }))
+    for (const op of ops) {
+      if (op.tipo !== 'ocupados') continue
+      for (const r of op.ratos) if (r.privado_en_google || marcados.has(r.serie ?? r.evento ?? '')) assert.equal(r.titulo, null)
+    }
+  }
+})
+
+test('La vuelta corta solo reescribe los ratos ocupados: ni copias ni ratos de otros', () => {
+  const listas = leidos({ 'cal-vicente': [propio('x1')] })
+  const pedro = [{ persona: 'pedro', ...clase('x9') }]
+  assert.deepEqual(cruzar(entrada({ van: [va('vicente')], listas, ocupados: pedro, calendarios: calendarios.slice(0, 1), soloOcupados: true })), [
+    { tipo: 'ocupados', persona: 'vicente', ratos: [clase('x1')] },
+    // Pedro no tiene calendario: index.ts, en la vuelta corta, solo le pasa los ratos de esa persona
+    { tipo: 'ocupados', persona: 'pedro', ratos: [] },
+  ])
+  assert.deepEqual(cruzar(entrada({ van: [va('vicente')], listas, calendarios: calendarios.slice(0, 1), soloOcupados: true })), [
+    { tipo: 'ocupados', persona: 'vicente', ratos: [clase('x1')] },
+  ])
+})
+
+test('La cuenta conectada es el id del calendario principal', () => {
+  assert.equal(cuentaDe([{ id: 'cal-x', summary: 'Josefa: The Bridge' }, { id: 'vicente@example.com', primary: true }]), 'vicente@example.com')
+  assert.equal(cuentaDe([{ id: 'cal-x' }]), null)
 })
 
 test('Los ratos ocupados se reescriben solo si cambiaron; quien no tiene calendario queda sin ratos', () => {
   const listas = leidos({ 'cal-vicente': [propio('x1'), propio('x2', { start: { date: '2027-01-20' }, end: { date: '2027-01-21' } })] })
   const vicente = [
-    { persona: 'vicente', inicio: '2027-01-20T08:00:00.000Z', fin: '2027-01-21T08:00:00.000Z' },
-    { persona: 'vicente', inicio: '2027-01-12T09:00:00-08:00', fin: '2027-01-12T10:00:00-08:00' },
+    { persona: 'vicente', ...clase('x2', { inicio: '2027-01-20T08:00:00.000Z', fin: '2027-01-21T08:00:00.000Z' }) },
+    { persona: 'vicente', ...clase('x1', { inicio: '2027-01-12T09:00:00-08:00', fin: '2027-01-12T10:00:00-08:00' }) },
   ]
   assert.deepEqual(cruzar(entrada({ listas, ocupados: vicente })), [])
   assert.deepEqual(cruzar(entrada({ listas, ocupados: vicente.slice(0, 1) })), [
     { tipo: 'ocupados', persona: 'vicente', ratos: ratosOcupados(listas.get('cal-vicente') ?? []) },
   ])
-  const pedro = [{ persona: 'pedro', inicio: '2027-01-12T17:00:00Z', fin: '2027-01-12T18:00:00Z' }]
+  const pedro = [{ persona: 'pedro', ...clase('x1') }]
   assert.deepEqual(cruzar(entrada({ listas, ocupados: [...vicente, ...pedro] })), [{ tipo: 'ocupados', persona: 'pedro', ratos: [] }])
 })
 
@@ -333,9 +471,9 @@ test('Después de una vuelta, la siguiente no escribe nada (ni en Google ni en P
     van: [va('vicente'), va('josefa'), va('josefa', 'p2'), va('diego', 'p2'), va('pedro'), va('vicente', 'p3'), va('mateo'), va('coti')],
     calendarios: todos,
     ocupados: [
-      { persona: 'vicente', inicio: '2027-01-02T17:00:00Z', fin: '2027-01-02T18:00:00Z' },
-      { persona: 'pedro', inicio: '2027-01-02T17:00:00Z', fin: '2027-01-02T18:00:00Z' },
-      { persona: 'mateo', inicio: '2027-01-02T17:00:00Z', fin: '2027-01-02T18:00:00Z' },
+      { persona: 'vicente', inicio: '2027-01-02T17:00:00Z', fin: '2027-01-02T18:00:00Z', ...SIN_DETALLES },
+      { persona: 'pedro', inicio: '2027-01-02T17:00:00Z', fin: '2027-01-02T18:00:00Z', ...SIN_DETALLES },
+      { persona: 'mateo', inicio: '2027-01-02T17:00:00Z', fin: '2027-01-02T18:00:00Z', ...SIN_DETALLES },
     ],
     listas,
   }
@@ -348,4 +486,18 @@ test('Después de una vuelta, la siguiente no escribe nada (ni en Google ni en P
 
   const despues = aplicar(inicial, primera)
   assert.deepEqual(cruzar(despues), [])
+})
+
+test('una copia privada del respaldo personal no alimenta el calendario compartido', () => {
+  const original = aGoogle(evento())
+  const respaldo: EventoGoogle = {
+    id: 'puenteprivate1',
+    status: 'confirmed',
+    summary: original.summary,
+    start: original.start,
+    end: original.end,
+    extendedProperties: { private: { puentePersonal: 'privada' } },
+  }
+  assert.deepEqual(ratosOcupados([respaldo]), [])
+  assert.deepEqual(cruzar(entrada({ listas: leidos({ 'cal-vicente': [respaldo] }) })), [])
 })

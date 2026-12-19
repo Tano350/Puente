@@ -133,12 +133,12 @@ begin
   select count(*) into n from pg_proc p join pg_namespace s on s.oid = p.pronamespace
    where s.nspname = 'public' and p.proname in ('anotar_gasto', 'cambiar_gasto');
   if n <> 2 then raise exception 'Hay % funciones anotar_gasto y cambiar_gasto', n; end if;
-  if not has_function_privilege('authenticated', 'public.anotar_gasto(text, text, int, date, uuid, text, jsonb, uuid, int, numeric, boolean)', 'execute')
-     or not has_function_privilege('authenticated', 'public.cambiar_gasto(uuid, text, text, int, date, uuid, text, jsonb, int, numeric, boolean)', 'execute') then
+  if not has_function_privilege('authenticated', 'public.anotar_gasto(text, text, int, date, uuid, text, jsonb, uuid, int, numeric, boolean, uuid)', 'execute')
+     or not has_function_privilege('authenticated', 'public.cambiar_gasto(uuid, text, text, int, date, uuid, text, jsonb, int, numeric, boolean, uuid, boolean)', 'execute') then
     raise exception 'Quien entró no puede anotar ni cambiar gastos';
   end if;
-  if has_function_privilege('anon', 'public.anotar_gasto(text, text, int, date, uuid, text, jsonb, uuid, int, numeric, boolean)', 'execute')
-     or has_function_privilege('anon', 'public.cambiar_gasto(uuid, text, text, int, date, uuid, text, jsonb, int, numeric, boolean)', 'execute') then
+  if has_function_privilege('anon', 'public.anotar_gasto(text, text, int, date, uuid, text, jsonb, uuid, int, numeric, boolean, uuid)', 'execute')
+     or has_function_privilege('anon', 'public.cambiar_gasto(uuid, text, text, int, date, uuid, text, jsonb, int, numeric, boolean, uuid, boolean)', 'execute') then
     raise exception 'anon puede anotar o cambiar gastos';
   end if;
   if has_function_privilege('authenticated', 'public.guardar_partes(uuid, int, text, uuid, jsonb)', 'execute')

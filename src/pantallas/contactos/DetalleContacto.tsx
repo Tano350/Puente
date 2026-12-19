@@ -17,6 +17,7 @@ import { useTextos } from '../../textos.ts'
 import { DetalleEtapas } from './DetalleEtapas.tsx'
 import { DetalleNotas } from './DetalleNotas.tsx'
 import { DetalleReunion } from './DetalleReunion.tsx'
+import { ProximoPaso } from './ProximoPaso.tsx'
 import estilos from './DetalleContacto.module.css'
 
 // A dónde lleva el botón del canal: escribir un correo, abrir el LinkedIn o llamar
@@ -193,6 +194,7 @@ export function DetalleContacto({ contacto, computador, onCerrar, onEditar }: { 
         <div className={estilos.responsable}>{quien}</div>
       )}
       {reunion && <DetalleReunion reunion={reunion} hecha={contacto.etapa === 'reunion_hecha'} yo={yo.id} onAbrir={() => navigate(`/agenda/${reunion.id}`, { state: { desde: 'contactos' } })} />}
+      <ProximoPaso key={`paso:${contacto.id}`} contacto={contacto} puede={puede} sinRed={sinRed} aviso={aviso} />
       <DetalleNotas key={contacto.id} contacto={contacto} yo={yo} aviso={aviso} />
       {puede && !descartado && (
         <button type="button" className={estilos.descartar} aria-disabled={sinRed} onClick={() => void cambiarEtapa('descartado')}>

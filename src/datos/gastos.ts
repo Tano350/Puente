@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import { esFirmaPdf, esRutaPdf, leerPdfBoleta } from './boletaPdf.ts'
 import { boletaEnDispositivo, guardarBoletaDeDireccion } from './boletasEnDispositivo.ts'
 import type { Json, Tables } from './base.ts'
 import { consultas } from './consultas.ts'
@@ -234,6 +235,8 @@ export function conmigo(gasto: Gasto, partes: Parte[], yo: string): Conmigo {
 
 // ---------- Anotar, cambiar y eliminar ----------
 export type DatosGasto = {
+  // El grupo (null: ninguno). Al cambiar un gasto, sin este dato el grupo queda como esté en la base.
+  tema?: string | null
   titulo: string
   categoria: Categoria
   monto: number
@@ -289,17 +292,10 @@ registrarEscritura<Anotar, Gasto>('anotarGasto', {
     }
     await asegurarSesion()
     const { id, titulo, categoria, monto, fecha, pagado_por, division } = gasto
-    const { data, error } = await supabase.rpc('anotar_gasto', {
-      id,
-      titulo,
-      categoria,
-      monto,
-      fecha,
-      pagado_por,
-      division,
-      ...argumentosPesos(gasto),
-      partes: argumentosPartes(partes),
-    })
+    const datos = { id, titulo, categoria, monto, fecha, pagado_por, division, ...argumentosPesos(gasto), partes: argumentosPartes(partes) }
+    const primero = await supabase.rpc('anotar_gasto', gasto.tema ? { ...datos, grupo: gasto.tema } : datos)
+    // Si borraron el grupo (o saliste de él) mientras el gasto esperaba la señal, se anota igual, sin grupo
+    const { data, error } = gasto.tema && primero.error?.code === '42501' ? await supabase.rpc('anotar_gasto', datos) : primero
     if (!error) return data
     // Dos intentos a la vez (dos pestañas): si ya quedó, vale
     if (error.code === '23505') {
@@ -320,6 +316,7 @@ export function anotarGasto(datos: DatosGasto): Promise<Gasto> {
   const ahora = ahoraIso()
   const gasto: Gasto = {
     id: crypto.randomUUID(),
+    tema: datos.tema ?? null,
     titulo: datos.titulo.trim(),
     categoria: datos.categoria,
     monto: datos.monto,
@@ -346,6 +343,7 @@ export async function cambiarGasto(id: string, datos: DatosGasto): Promise<Gasto
     ({ gasto }) => ({
       gasto: {
         ...gasto,
+        tema: datos.tema === undefined ? gasto.tema : datos.tema,
         titulo: datos.titulo.trim(),
         categoria: datos.categoria,
         monto: datos.monto,
@@ -373,7 +371,7 @@ export async function cambiarGasto(id: string, datos: DatosGasto): Promise<Gasto
     const antes = gastosDeMaqueta().gastos.find((g) => g.id === id)
     if (!antes) throw new Error('No existe ese gasto')
     const { titulo, categoria, monto, fecha, pagado_por, division } = datos
-    cambiado = { ...antes, titulo, categoria, monto, fecha, pagado_por, division, ...pesosDe(datos), cambiado_en: ahoraIso() }
+    cambiado = { ...antes, tema: datos.tema === undefined ? antes.tema : datos.tema, titulo, categoria, monto, fecha, pagado_por, division, ...pesosDe(datos), cambiado_en: ahoraIso() }
     cambiarGastosDeMaqueta((d) => ({
       ...d,
       gastos: d.gastos.map((g) => (g.id === id ? cambiado : g)),
@@ -390,6 +388,7 @@ export async function cambiarGasto(id: string, datos: DatosGasto): Promise<Gasto
       pagado_por,
       division,
       ...argumentosPesos(pesosDe(datos)),
+      ...(datos.tema === undefined ? {} : { actualizar_grupo: true, ...(datos.tema ? { grupo: datos.tema } : {}) }),
       partes: argumentosPartes(partesFinales(datos)),
     })
     if (error) throw error
@@ -448,9 +447,14 @@ export async function devolverGasto(id: string): Promise<void> {
   await recargar('gastos')
 }
 
-// ---------- La boleta ----------
-// La foto de la boleta, achicada a 1600 px por lado en JPEG (va a un espacio privado)
+// ---------- El comprobante ----------
+// Una foto, achicada a 1600 px por lado en JPEG, o un PDF, que va tal cual (boletaPdf.ts). Va a un espacio privado.
 export async function prepararBoleta(archivo: Blob): Promise<Blob> {
+  if (esFirmaPdf(new Uint8Array(await archivo.slice(0, 5).arrayBuffer())) || archivo.type === 'application/pdf') {
+    await leerPdfBoleta(archivo)
+    return archivo.slice(0, archivo.size, 'application/pdf')
+  }
+  if (archivo.size > 25 * 1024 * 1024) throw new Error('La imagen es demasiado grande')
   const imagen = await leerFoto(archivo)
   const escala = Math.min(1, 1600 / Math.max(imagen.width, imagen.height))
   const lienzo = document.createElement('canvas')
@@ -467,16 +471,19 @@ export async function prepararBoleta(archivo: Blob): Promise<Blob> {
 // "anteriorPor": quién puso la foto que ya estaba (para devolverla tal cual si esta se suelta antes de subir); lo
 // que quedó en espera antes de que existiera no lo trae, y se lee como null.
 type Boleta = { gasto: string; ruta: string; anterior: string | null; anteriorPor?: string | null }
+// En la maqueta, lo que se sube queda aquí
+const boletasDeMaqueta = new Map<string, Blob>()
 registrarEscritura<Boleta, void>('subirBoleta', {
   hacer: async ({ gasto, ruta, anterior }) => {
     const guardada = await boletaGuardada(gasto)
     // Si la foto ya no está o la cambiaron por otra (que también espera), esta no sube
     if (guardada?.ruta !== ruta) return
     if (import.meta.env.DEV && modoMaqueta) {
+      boletasDeMaqueta.set(ruta, guardada.foto)
       cambiarGastosDeMaqueta((d) => ({ ...d, gastos: d.gastos.map((g) => (g.id === gasto ? { ...g, boleta: ruta, boleta_por: miId() } : g)) }))
     } else {
       await asegurarSesion()
-      const subida = await supabase.storage.from('boletas').upload(ruta, guardada.foto, { contentType: 'image/jpeg', cacheControl: '31536000' })
+      const subida = await supabase.storage.from('boletas').upload(ruta, guardada.foto, { contentType: esRutaPdf(ruta) ? 'application/pdf' : 'image/jpeg', cacheControl: '3600' })
       if (subida.error && !yaExiste(subida.error)) throw subida.error
       const { error } = await supabase.rpc('poner_boleta', { gasto, ruta })
       if (error) throw error
@@ -496,7 +503,7 @@ function yaExiste(error: { message?: string; statusCode?: string | number }): bo
 }
 
 export async function subirBoleta(gasto: Gasto, foto: Blob): Promise<void> {
-  const ruta = `${gasto.id}/${crypto.randomUUID()}.jpg`
+  const ruta = `${gasto.id}/${crypto.randomUUID()}.${foto.type === 'application/pdf' ? 'pdf' : 'jpg'}`
   // Si otra foto de este gasto esperaba, la de antes sigue siendo la que estaba en la base
   const previa = pendientesDe<Boleta>('subirBoleta').find((v) => v.gasto === gasto.id)
   const anterior = previa ? previa.anterior : gasto.boleta
@@ -546,7 +553,8 @@ async function copiaDeBoleta(ruta: string): Promise<Blob> {
 async function fotoLocal(ruta: string): Promise<Blob | null> {
   const guardada = await boletaGuardada(ruta.split('/')[0] ?? '')
   if (guardada?.ruta === ruta) return guardada.foto
-  return boletaEnDispositivo(ruta)
+  const deMaqueta = import.meta.env.DEV && modoMaqueta ? boletasDeMaqueta.get(ruta) : undefined
+  return deMaqueta ?? boletaEnDispositivo(ruta)
 }
 
 // Una dirección para ver la boleta; la foto que está en el dispositivo se ve de ahí (también sin señal). Con señal
@@ -566,7 +574,7 @@ export function useUrlBoleta(ruta: string | null) {
       const local = await fotoLocal(ruta ?? '')
       if (local) return local
       if (import.meta.env.DEV && modoMaqueta) return boletaDeMaqueta()
-      const { data, error } = await supabase.storage.from('boletas').createSignedUrl(ruta ?? '', 3600)
+      const { data, error } = await supabase.storage.from('boletas').createSignedUrl(ruta ?? '', 3600, esRutaPdf(ruta) ? { download: 'comprobante.pdf' } : {})
       if (error) throw error
       void guardarBoletaDeDireccion(ruta ?? '', data.signedUrl)
       return data.signedUrl

@@ -42,6 +42,7 @@ function gasto(cambios: Partial<Gasto>): Gasto {
     pesos: null,
     dolar: null,
     dolar_a_mano: false,
+    tema: null,
     ...cambios,
   }
 }
@@ -52,11 +53,11 @@ function pago(cambios: Partial<Pago>): Pago {
   return { id: 'pago-1', de: 'p-ana', a: 'p-diego', monto: 1000, marcado_por: 'p-ana', creado_en: '2027-01-12T10:00:00.654321+00:00', borrado_en: null, ...cambios }
 }
 
-type Datos = { gastos?: Gasto[]; partes?: Parte[]; pagos?: Pago[]; rendiciones?: Tables<'rendiciones'>[]; rpc?: Record<string, unknown> }
+type Datos = { temas?: { id: string; nombre: string; borrado_en: string | null }[]; gastos?: Gasto[]; partes?: Parte[]; pagos?: Pago[]; rendiciones?: Tables<'rendiciones'>[]; rpc?: Record<string, unknown> }
 
 // Las tablas responden como la base: con los filtros eq/is/gte/in de la cadena aplicados
 function base(datos: Datos = {}) {
-  const tablas: Record<string, Record<string, unknown>[]> = { gastos: datos.gastos ?? [], partes: datos.partes ?? [], pagos: datos.pagos ?? [], rendiciones: datos.rendiciones ?? [] }
+  const tablas: Record<string, Record<string, unknown>[]> = { gastos: datos.gastos ?? [], partes: datos.partes ?? [], pagos: datos.pagos ?? [], rendiciones: datos.rendiciones ?? [], temas: datos.temas ?? [] }
   return baseFalsa((l: Llamada) => {
     if (l.tipo === 'rpc') return datos.rpc?.[l.nombre] ?? null
     let filas = tablas[l.nombre] ?? []
@@ -175,6 +176,45 @@ test('ver_gastos: pide lo mismo que la app y devuelve cada gasto compacto, sin l
   assert.deepEqual(r.totales, { gastaste_tu_usd: 35, gasto_el_grupo_usd: 110 })
   assert.deepEqual(r.vas_a_rendir, { gastos: 1, total_usd: 30, sin_boleta: 0 })
   sinPrivado(r)
+})
+
+const TEMAS = [
+  { id: 'casa', nombre: 'Casa Palo Alto', borrado_en: null },
+  { id: 'viejo', nombre: 'Uno borrado', borrado_en: '2027-01-11T00:00:00Z' },
+]
+
+test('ver_gastos: el grupo de cada gasto, y solo los de un grupo; uno borrado no se ve', async () => {
+  const lista = [gasto({ tema: 'casa' }), gasto({ id: G2, titulo: 'Café', tema: 'viejo' }), gasto({ id: G3, titulo: 'Uber' })]
+  const todos = await correr('ver_gastos', {}, base({ gastos: lista, temas: TEMAS }))
+  assert.deepEqual(todos.gastos.map((g: any) => g.grupo), [{ id: 'casa', nombre: 'Casa Palo Alto' }, undefined, undefined])
+  const deLaCasa = await correr('ver_gastos', { grupo: 'casa' }, base({ gastos: lista, temas: TEMAS }))
+  assert.deepEqual(deLaCasa.gastos.map((g: any) => g.titulo), ['Cena en Palo Alto'])
+  assert.deepEqual(deLaCasa.totales, { gastaste_tu_usd: 0, gasto_el_grupo_usd: 90 })
+})
+
+test('anotar_gasto y cambiar_gasto: el grupo va solo si llega, y vacío lo saca', async () => {
+  const anotado = base({ temas: TEMAS, rpc: { anotar_gasto: gasto({ tema: 'casa', pagado_por: 'p-yo', creado_por: 'p-yo' }) } })
+  const r = await correr('anotar_gasto', { titulo: 'Aseo', monto_usd: 90, entre: ['p-yo', 'p-diego'], grupo: 'casa' }, anotado)
+  assert.equal((rpcs(anotado.llamadas)[0].args as any).grupo, 'casa')
+  assert.deepEqual(r.gasto.grupo, { id: 'casa', nombre: 'Casa Palo Alto' })
+
+  const antes = gasto({ tema: 'casa', creado_por: 'p-yo' })
+  const partes = [parte(G1, 'p-yo', 4500), parte(G1, 'p-diego', 4500)]
+  const manda = async (args: Record<string, unknown>) => {
+    const b = base({ temas: TEMAS, gastos: [antes], partes, rpc: { cambiar_gasto: antes } })
+    const valor = await correr('cambiar_gasto', { gasto: G1, ...args }, b)
+    return { valor, args: rpcs(b.llamadas)[0]?.args as any }
+  }
+  // Otra cosa no toca el grupo; el mismo no cambia nada
+  const titulo = await manda({ titulo: 'Cena de la casa' })
+  assert.equal('grupo' in titulo.args || 'actualizar_grupo' in titulo.args, false)
+  const mismo = await manda({ grupo: 'casa' })
+  assert.equal(mismo.valor.sin_cambios, true)
+  assert.equal(mismo.args, undefined)
+  const otro = await manda({ grupo: 'fintech' })
+  assert.deepEqual([otro.args.actualizar_grupo, otro.args.grupo], [true, 'fintech'])
+  const ninguno = await manda({ grupo: '' })
+  assert.deepEqual([ninguno.args.actualizar_grupo, 'grupo' in ninguno.args], [true, false])
 })
 
 test('ver_gastos: solo_conmigo, buscar sin tildes y límite', async () => {

@@ -235,6 +235,8 @@ export type Database = {
           organizacion: string | null
           personal: boolean
           responsable: string
+          siguiente_fecha: string | null
+          siguiente_paso: string | null
         }
         Insert: {
           asignado_por?: string | null
@@ -249,6 +251,8 @@ export type Database = {
           organizacion?: string | null
           personal?: boolean
           responsable: string
+          siguiente_fecha?: string | null
+          siguiente_paso?: string | null
         }
         Update: {
           asignado_por?: string | null
@@ -263,6 +267,8 @@ export type Database = {
           organizacion?: string | null
           personal?: boolean
           responsable?: string
+          siguiente_fecha?: string | null
+          siguiente_paso?: string | null
         }
         Relationships: [
           {
@@ -386,6 +392,32 @@ export type Database = {
           },
         ]
       }
+      eventos_mapa: {
+        Row: {
+          evento: string
+          latitud: number
+          longitud: number
+        }
+        Insert: {
+          evento: string
+          latitud: number
+          longitud: number
+        }
+        Update: {
+          evento?: string
+          latitud?: number
+          longitud?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "eventos_mapa_evento_fkey"
+            columns: ["evento"]
+            isOneToOne: true
+            referencedRelation: "eventos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       gastos: {
         Row: {
           boleta: string | null
@@ -403,6 +435,7 @@ export type Database = {
           monto: number
           pagado_por: string
           pesos: number | null
+          tema: string | null
           titulo: string
         }
         Insert: {
@@ -421,6 +454,7 @@ export type Database = {
           monto: number
           pagado_por: string
           pesos?: number | null
+          tema?: string | null
           titulo: string
         }
         Update: {
@@ -439,6 +473,7 @@ export type Database = {
           monto?: number
           pagado_por?: string
           pesos?: number | null
+          tema?: string | null
           titulo?: string
         }
         Relationships: [
@@ -462,6 +497,95 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "personas"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "gastos_tema_fkey"
+            columns: ["tema"]
+            isOneToOne: false
+            referencedRelation: "temas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      google_personal_connections: {
+        Row: {
+          background_after: string
+          destination: string | null
+          encrypted_refresh_token: string
+          persona: string
+          sync_lock: string | null
+          sync_until: string
+          visible_calendars: string[]
+          write_enabled: boolean
+        }
+        Insert: {
+          background_after?: string
+          destination?: string | null
+          encrypted_refresh_token: string
+          persona: string
+          sync_lock?: string | null
+          sync_until?: string
+          visible_calendars?: string[]
+          write_enabled?: boolean
+        }
+        Update: {
+          background_after?: string
+          destination?: string | null
+          encrypted_refresh_token?: string
+          persona?: string
+          sync_lock?: string | null
+          sync_until?: string
+          visible_calendars?: string[]
+          write_enabled?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "google_personal_connections_persona_fkey"
+            columns: ["persona"]
+            isOneToOne: true
+            referencedRelation: "personas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      google_personal_exports: {
+        Row: {
+          calendar: string
+          event: string
+          google_id: string
+          pending: boolean
+          persona: string
+          queued_at: string
+          remove: boolean
+          revision: string
+        }
+        Insert: {
+          calendar: string
+          event: string
+          google_id?: string
+          pending?: boolean
+          persona: string
+          queued_at?: string
+          remove?: boolean
+          revision?: string
+        }
+        Update: {
+          calendar?: string
+          event?: string
+          google_id?: string
+          pending?: boolean
+          persona?: string
+          queued_at?: string
+          remove?: boolean
+          revision?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "google_personal_exports_persona_fkey"
+            columns: ["persona"]
+            isOneToOne: false
+            referencedRelation: "google_personal_connections"
+            referencedColumns: ["persona"]
           },
         ]
       }
@@ -595,6 +719,7 @@ export type Database = {
           id: string
           inicio: string
           persona: string
+          privado: boolean
           titulo: string
         }
         Insert: {
@@ -602,6 +727,7 @@ export type Database = {
           id?: string
           inicio: string
           persona?: string
+          privado?: boolean
           titulo: string
         }
         Update: {
@@ -609,6 +735,7 @@ export type Database = {
           id?: string
           inicio?: string
           persona?: string
+          privado?: boolean
           titulo?: string
         }
         Relationships: [
@@ -623,19 +750,31 @@ export type Database = {
       }
       ocupados_google: {
         Row: {
+          evento: string | null
           fin: string
           inicio: string
           persona: string
+          privado_en_google: boolean
+          serie: string | null
+          titulo: string | null
         }
         Insert: {
+          evento?: string | null
           fin: string
           inicio: string
           persona: string
+          privado_en_google?: boolean
+          serie?: string | null
+          titulo?: string | null
         }
         Update: {
+          evento?: string | null
           fin?: string
           inicio?: string
           persona?: string
+          privado_en_google?: boolean
+          serie?: string | null
+          titulo?: string | null
         }
         Relationships: [
           {
@@ -731,6 +870,7 @@ export type Database = {
       personas: {
         Row: {
           administra: boolean
+          aviso_agenda_en: string | null
           avisos: Json
           bienvenida_en: string | null
           carrera: string | null
@@ -754,6 +894,7 @@ export type Database = {
         }
         Insert: {
           administra?: boolean
+          aviso_agenda_en?: string | null
           avisos?: Json
           bienvenida_en?: string | null
           carrera?: string | null
@@ -777,6 +918,7 @@ export type Database = {
         }
         Update: {
           administra?: boolean
+          aviso_agenda_en?: string | null
           avisos?: Json
           bienvenida_en?: string | null
           carrera?: string | null
@@ -807,6 +949,30 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      privados_google: {
+        Row: {
+          calendario: string
+          evento: string
+          pedido_en: string
+          privado: boolean
+          solo_puente: boolean
+        }
+        Insert: {
+          calendario: string
+          evento: string
+          pedido_en?: string
+          privado: boolean
+          solo_puente?: boolean
+        }
+        Update: {
+          calendario?: string
+          evento?: string
+          pedido_en?: string
+          privado?: boolean
+          solo_puente?: boolean
+        }
+        Relationships: []
       }
       rendiciones: {
         Row: {
@@ -844,18 +1010,24 @@ export type Database = {
       sincronizacion: {
         Row: {
           activa: boolean
+          buscada_en: string | null
+          cuenta: string | null
           errores: number
           ultima_vez: string | null
           unica: boolean
         }
         Insert: {
           activa?: boolean
+          buscada_en?: string | null
+          cuenta?: string | null
           errores?: number
           ultima_vez?: string | null
           unica?: boolean
         }
         Update: {
           activa?: boolean
+          buscada_en?: string | null
+          cuenta?: string | null
           errores?: number
           ultima_vez?: string | null
           unica?: boolean
@@ -989,6 +1161,19 @@ export type Database = {
     }
     Functions: {
       administro: { Args: never; Returns: boolean }
+      agendas: {
+        Args: { desde: string; hasta: string }
+        Returns: {
+          cambiable: boolean
+          fin: string
+          id: string
+          inicio: string
+          origen: string
+          persona: string
+          privado: boolean
+          titulo: string
+        }[]
+      }
       anotar_gasto: {
         Args: {
           categoria: string
@@ -996,6 +1181,7 @@ export type Database = {
           dolar?: number
           dolar_a_mano?: boolean
           fecha: string
+          grupo?: string
           id?: string
           monto: number
           pagado_por: string
@@ -1019,6 +1205,7 @@ export type Database = {
           monto: number
           pagado_por: string
           pesos: number | null
+          tema: string | null
           titulo: string
         }
         SetofOptions: {
@@ -1055,14 +1242,23 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      calendarios_libres: {
+        Args: never
+        Returns: {
+          google_id: string
+          nombre: string
+        }[]
+      }
       cambiar_gasto: {
         Args: {
+          actualizar_grupo?: boolean
           categoria: string
           division: string
           dolar?: number
           dolar_a_mano?: boolean
           fecha: string
           gasto: string
+          grupo?: string
           monto: number
           pagado_por: string
           partes: Json
@@ -1085,6 +1281,7 @@ export type Database = {
           monto: number
           pagado_por: string
           pesos: number | null
+          tema: string | null
           titulo: string
         }
         SetofOptions: {
@@ -1193,6 +1390,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      desde_ia: { Args: never; Returns: boolean }
       deshacer_pago: { Args: { pago: string }; Returns: undefined }
       deshacer_sumar: {
         Args: { personas: string[]; tema: string }
@@ -1203,6 +1401,7 @@ export type Database = {
       devolver_gasto: { Args: { gasto: string }; Returns: undefined }
       devolver_tarea: { Args: { tarea: string }; Returns: undefined }
       devolver_tema: { Args: { tema: string }; Returns: undefined }
+      elegir_mi_calendario: { Args: { google_id: string }; Returns: undefined }
       encolar_aviso: {
         Args: {
           contacto?: string
@@ -1229,6 +1428,8 @@ export type Database = {
         Args: never
         Returns: {
           activa: boolean
+          buscada_en: string | null
+          cuenta: string | null
           errores: number
           ultima_vez: string | null
           unica: boolean
@@ -1257,6 +1458,7 @@ export type Database = {
         Args: { correo_nuevo: string; nombre?: string }
         Returns: {
           administra: boolean
+          aviso_agenda_en: string | null
           avisos: Json
           bienvenida_en: string | null
           carrera: string | null
@@ -1313,6 +1515,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      marcar_privado_google: {
+        Args: { evento: string; privado: boolean }
+        Returns: undefined
+      }
       marcar_recibido: {
         Args: { de: string; monto: number; visto_hasta?: string }
         Returns: {
@@ -1336,11 +1542,30 @@ export type Database = {
         Returns: undefined
       }
       me_interesa: { Args: { tema: string }; Returns: undefined }
+      mi_calendario: {
+        Args: never
+        Returns: {
+          activa: boolean
+          cuenta: string
+          encontrado: boolean
+          google_id: string
+          nombre: string
+          permiso: string
+        }[]
+      }
       mi_persona: { Args: never; Returns: string }
       no_ir: { Args: { evento: string }; Returns: undefined }
+      pedir_vuelta: {
+        Args: { calendario?: string; corta: boolean }
+        Returns: undefined
+      }
       poner_boleta: {
         Args: { gasto: string; ruta?: string }
         Returns: undefined
+      }
+      puedo_etiquetar_gasto: {
+        Args: { grupo: string; persona: string }
+        Returns: boolean
       }
       pulso: { Args: never; Returns: string }
       quiere_aviso: {
@@ -1370,6 +1595,16 @@ export type Database = {
       sumar_a_tema: {
         Args: { personas: string[]; tema: string }
         Returns: string[]
+      }
+      take_personal_calendar_background_batch: {
+        Args: never
+        Returns: {
+          destination: string
+          encrypted_refresh_token: string
+          persona: string
+          visible_calendars: string[]
+          write_enabled: boolean
+        }[]
       }
       tomar_tarea: { Args: { tarea: string }; Returns: undefined }
       veo_gasto: { Args: { gasto: string }; Returns: boolean }

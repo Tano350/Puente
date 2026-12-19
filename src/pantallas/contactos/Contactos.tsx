@@ -10,6 +10,8 @@ import { useEsComputador } from '../../componentes/useEsComputador.ts'
 import escritorio from '../../componentes/Escritorio.module.css'
 import { useConectado } from '../../datos/conexion.ts'
 import { usePersonas } from '../../datos/consultas.ts'
+import { ahora } from '../../datos/fechas.ts'
+import { useEventos } from '../../datos/eventos.ts'
 import { borrarContacto, cambiarContacto, ETAPAS, puedeCambiar, seAgenda, useContactos, type Contacto, type Etapa } from '../../datos/contactos.ts'
 import { plano } from '../../datos/grupo.ts'
 import { primerNombre } from '../../datos/nombres.ts'
@@ -19,6 +21,7 @@ import { DetalleContacto } from './DetalleContacto.tsx'
 import { ListaFiltrar, type Filtros } from './ListaFiltrar.tsx'
 import { ListaPorEtapa, type Responsable } from './ListaPorEtapa.tsx'
 import { NuevoContacto } from './NuevoContacto.tsx'
+import { LoQueViene, porVencer, proximasReuniones } from './ProximoPaso.tsx'
 import { TableroContactos } from './TableroContactos.tsx'
 import { TableroMenu } from './TableroMenu.tsx'
 import estilos from './Contactos.module.css'
@@ -26,7 +29,8 @@ import estilos from './Contactos.module.css'
 const SIN_FILTROS: Filtros = { estados: [], responsables: [] }
 const ESTADOS: Etapa[] = [...ETAPAS, 'descartado']
 
-// Contactos: la lista por estado en el celular y el tablero en el computador.
+// Contactos: la lista por estado en el celular y el tablero en el computador. «Seguimiento» muestra en la lista lo que
+// viene con cada uno: el próximo paso, con lo que vence antes primero, y la próxima reunión.
 // Rutas: /contactos, /contactos/nuevo, /contactos/:id y /contactos/:id/editar. En el celular el contacto ocupa
 // la pantalla; en el computador se abre en un panel encima del tablero.
 export function Contactos() {
@@ -38,10 +42,12 @@ export function Contactos() {
   const esComputador = useEsComputador()
   const { data: contactos } = useContactos()
   const { data: personas } = usePersonas()
+  const { data: eventos } = useEventos()
   const aviso = useAviso()
   const sinRed = !useConectado()
   const [busqueda, setBusqueda] = useState('')
   const [mios, setMios] = useState(false)
+  const [seguimiento, setSeguimiento] = useState(false)
   const [filtros, setFiltros] = useState<Filtros>(SIN_FILTROS)
   const [filtrando, setFiltrando] = useState(false)
   // Mientras se guarda un cambio de estado hecho arrastrando, la tarjeta ya se ve en su columna nueva
@@ -136,7 +142,7 @@ export function Contactos() {
     (f.estados.length === 0 || f.estados.includes(c.etapa)) &&
     (mios || f.responsables.length === 0 || f.responsables.includes(c.responsable)) &&
     (!buscado || plano(`${c.nombre} ${c.organizacion ?? ''}`).includes(buscado))
-  const visibles = todos.filter((c) => pasa(c, filtros)).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
+  const visibles = todos.filter((c) => pasa(c, filtros)).sort((a, b) => (seguimiento ? porVencer(a, b) : a.nombre.localeCompare(b.nombre, 'es')))
   const activos = [
     ...ESTADOS.filter((e) => filtros.estados.includes(e)).map((e) => ({ clave: e, texto: t.etapas[e] })),
     ...(mios ? [] : responsables.filter((r) => filtros.responsables.includes(r.id)).map((r) => ({ clave: r.id, texto: r.texto }))),
@@ -154,6 +160,24 @@ export function Contactos() {
         {tl.mios}
       </button>
     </ConPastilla>
+  )
+  const botonSeguimiento = (
+    <button type="button" className={estilos.seguimiento} aria-pressed={seguimiento} onClick={() => setSeguimiento(!seguimiento)}>
+      {tl.seguimiento}
+    </button>
+  )
+  const reuniones = seguimiento ? proximasReuniones(eventos ?? [], ahora()) : undefined
+  const porEtapa = (
+    <ListaPorEtapa
+      contactos={visibles}
+      mios={mios}
+      responsable={responsable}
+      puedeMover={puedeMover}
+      detalle={reuniones && ((c) => <LoQueViene contacto={c} reunion={reuniones.get(c.id)} />)}
+      onAbrir={(c) => abrir(`/contactos/${c.id}`)}
+      onMover={(c, etapa) => void mover(c, etapa)}
+      onNoPuede={noPuedeMover}
+    />
   )
   const nada = busqueda.trim()
     ? { texto: tl.ningunoCoincide(busqueda.trim()), boton: textos.borrarBusqueda, accion: () => setBusqueda('') }
@@ -196,6 +220,7 @@ export function Contactos() {
           <div className={estilos.filtrosPc}>
             <Buscador valor={busqueda} onCambio={setBusqueda} clase={estilos.buscadorPc} />
             {segmento}
+            {botonSeguimiento}
             <TableroMenu
               etiqueta={tl.estado}
               opciones={ESTADOS.map((e) => ({ valor: e, texto: t.etapas[e] }))}
@@ -214,7 +239,13 @@ export function Contactos() {
         )}
         <div className={estilos.cuerpoPc}>
           {hay &&
-            (visibles.length > 0 ? (
+            (visibles.length === 0 ? (
+              sinResultados
+            ) : seguimiento ? (
+              <div className={estilos.seguimientoPc} data-desplaza="">
+                {porEtapa}
+              </div>
+            ) : (
               <TableroContactos
                 contactos={visibles}
                 mios={mios}
@@ -225,8 +256,6 @@ export function Contactos() {
                 onMover={(c, etapa) => void mover(c, etapa)}
                 onNoPuede={noPuedeMover}
               />
-            ) : (
-              sinResultados
             ))}
           {vacio && sinContactos}
           {panel}
@@ -256,9 +285,16 @@ export function Contactos() {
         <>
           <div className={estilos.controles}>
             {segmento}
-            <button type="button" className={estilos.filtrar} aria-haspopup="dialog" onClick={() => setFiltrando(true)}>
+            {botonSeguimiento}
+            <button
+              type="button"
+              className={estilos.filtrar}
+              aria-label={activos.length > 0 ? `${tl.filtrar} ${activos.length}` : tl.filtrar}
+              aria-haspopup="dialog"
+              onClick={() => setFiltrando(true)}
+            >
               <Icono nombre="filtrar" medida={18} trazo={2} />
-              {tl.filtrar}
+              <span className={estilos.filtrarTexto}>{tl.filtrar}</span>
               {activos.length > 0 && <span className={estilos.cuenta}>{activos.length}</span>}
             </button>
           </div>
@@ -274,19 +310,7 @@ export function Contactos() {
               </button>
             </div>
           )}
-          {visibles.length > 0 ? (
-            <ListaPorEtapa
-              contactos={visibles}
-              mios={mios}
-              responsable={responsable}
-              puedeMover={puedeMover}
-              onAbrir={(c) => abrir(`/contactos/${c.id}`)}
-              onMover={(c, etapa) => void mover(c, etapa)}
-              onNoPuede={noPuedeMover}
-            />
-          ) : (
-            sinResultados
-          )}
+          {visibles.length > 0 ? porEtapa : sinResultados}
         </>
       )}
       {vacio && sinContactos}

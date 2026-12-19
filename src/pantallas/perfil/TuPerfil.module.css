@@ -23,6 +23,12 @@
   opacity: 0.45;
 }
 
+/* Tu calendario, mientras falta algo: el valor (el segundo texto de la fila) va resaltado */
+.fila[data-pendiente='true'] > button > span:nth-child(2) {
+  color: var(--acento);
+  font-weight: 500;
+}
+
 .editar {
   display: inline-flex;
   align-items: center;

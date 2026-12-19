@@ -1,12 +1,12 @@
-/* «Grupo»: la hoja del celular y el menú del computador comparten la lista */
+/* Elegir una opción: la hoja del celular y el menú del computador comparten la lista */
 
-/* El menú del computador, debajo de la fila «Grupo» */
+/* El menú del computador, debajo de lo que lo abre */
 .menu {
   position: absolute;
   top: calc(100% + 6px);
   left: 0;
   z-index: 8;
-  width: min(360px, 100%);
+  width: var(--ancho-menu, min(360px, 100%));
   padding: 8px 12px;
   border: 1px solid var(--regla);
   border-radius: 10px;
@@ -84,4 +84,12 @@
 
 .fila[aria-checked='true'] .marca {
   color: var(--acento);
+}
+
+/* ---------- La ficha que filtra: su menú es más ancho que ella ---------- */
+.filtro {
+  --ancho-menu: 250px;
+  position: relative;
+  flex: none;
+  max-width: 100%;
 }

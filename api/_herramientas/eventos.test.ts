@@ -96,6 +96,7 @@ test('las herramientas: nombres únicos en snake_case, con título, descripción
     sumar_a_evento: 'cambiar',
     sacar_de_evento: 'borrar',
     crear_rato_ocupado: 'cambiar',
+    marcar_rato_privado: 'cambiar',
     borrar_rato_ocupado: 'borrar',
     escribir_nota_de_reunion: 'cambiar',
   })
@@ -112,9 +113,17 @@ test('la entrada rechaza cupos fuera de 1 a 14 y zonas que no existen', () => {
 
 // ---------- ver_agenda ----------
 
+// Lo que da agendas(): lo de Ana (un rato con título y otro privado), un evento de Google que no debe salir y lo mío
+const deLosDemas = [
+  { persona: ANA, origen: 'rato', id: null, inicio: '2027-01-13T19:00:00+00:00', fin: '2027-01-13T20:00:00+00:00', titulo: 'Clase de inglés', privado: false, cambiable: false },
+  { persona: ANA, origen: 'rato', id: null, inicio: '2027-01-14T19:00:00+00:00', fin: '2027-01-14T20:00:00+00:00', titulo: null, privado: false, cambiable: false },
+  { persona: BETO, origen: 'google', id: null, inicio: '2027-01-13T21:00:00+00:00', fin: '2027-01-13T22:00:00+00:00', titulo: 'Dentista', privado: false, cambiable: false },
+  { persona: YO, origen: 'rato', id: RATO, inicio: '2027-01-13T17:00:00+00:00', fin: '2027-01-13T18:00:00+00:00', titulo: 'Llamada con mi familia', privado: true, cambiable: true },
+]
+
 function agendaDe(): Responder {
   return (l) => {
-    if (l.tipo !== 'tabla') return []
+    if (l.tipo === 'rpc') return l.nombre === 'agendas' ? deLosDemas : []
     if (l.nombre === 'eventos') {
       return [
         evento({ tema: TEMA, contacto: CONTACTO }),
@@ -130,7 +139,7 @@ function agendaDe(): Responder {
       ]
     }
     if (l.nombre === 'notas_reunion') return [{ evento: E2, autor: YO, aprendi: 'Hablar con Ana', sigue: null, escrita_en: '2027-01-10T21:00:00+00:00' }]
-    if (l.nombre === 'ocupados') return [{ id: RATO, persona: YO, titulo: 'Llamada con mi familia', inicio: '2027-01-13T17:00:00+00:00', fin: '2027-01-13T18:00:00+00:00' }]
+    if (l.nombre === 'ocupados') return [{ id: RATO, persona: YO, titulo: 'Llamada con mi familia', privado: true, inicio: '2027-01-13T17:00:00+00:00', fin: '2027-01-13T18:00:00+00:00' }]
     if (l.nombre === 'contactos') return [{ id: CONTACTO, nombre: 'Marta Ruiz', organizacion: 'Stripe' }]
     if (l.nombre === 'temas') return [{ id: TEMA, nombre: 'Fintech' }]
     return []
@@ -147,13 +156,15 @@ test('ver_agenda: pide los eventos, quiénes van, las notas, los contactos, los 
     [
       ['tabla', 'eventos'],
       ['tabla', 'ocupados'],
+      ['rpc', 'agendas'],
       ['tabla', 'asistentes'],
       ['tabla', 'notas_reunion'],
       ['tabla', 'contactos'],
       ['tabla', 'temas'],
     ],
   )
-  const [eventosL, ocupadosL, asistentesL, notasL, contactosL, temasL] = llamadas
+  const [eventosL, ocupadosL, agendasL, asistentesL, notasL, contactosL, temasL] = llamadas
+  assert.deepEqual(agendasL.args, { desde, hasta })
   assert.deepEqual(eventosL.pasos, [['select', ['*']], ['is', ['cancelado_en', null]], ['lt', ['inicio', hasta]], ['gt', ['fin', desde]], ['order', ['inicio']]])
   assert.deepEqual(ocupadosL.pasos, [['select', ['*']], ['eq', ['persona', YO]], ['lt', ['inicio', hasta]], ['gt', ['fin', desde]], ['order', ['inicio']]])
   assert.deepEqual(asistentesL.pasos, [['select', ['*']], ['in', ['evento', [E1, E2]]], ['order', ['desde']]])
@@ -201,7 +212,27 @@ test('ver_agenda: pide los eventos, quiénes van, las notas, los contactos, los 
   assert.equal(almuerzo.lugar, undefined)
   assert.equal(almuerzo.cupos_libres, undefined)
   assert.deepEqual(almuerzo.notas_de_reunion, [{ autor: { id: YO, nombre: 'Josefa Pérez' }, es_mia: true, aprendi: 'Hablar con Ana', escrita: '2027-01-10 13:00' }])
-  assert.deepEqual(valor.ratos_ocupados, [{ id: RATO, titulo: 'Llamada con mi familia', empieza: '2027-01-13 09:00', termina: '2027-01-13 10:00' }])
+  assert.deepEqual(valor.ratos_ocupados, [{ id: RATO, titulo: 'Llamada con mi familia', privado: true, empieza: '2027-01-13 09:00', termina: '2027-01-13 10:00' }])
+  // De los demás solo ratos ocupados: con título o «Ocupado»; ni lo de Google ni lo mío
+  assert.deepEqual(valor.ratos_ocupados_de_los_demas, [
+    { persona: { id: ANA, nombre: 'Ana Soto' }, titulo: 'Clase de inglés', empieza: '2027-01-13 11:00', termina: '2027-01-13 12:00' },
+    { persona: { id: ANA, nombre: 'Ana Soto' }, titulo: 'Ocupado', empieza: '2027-01-14 11:00', termina: '2027-01-14 12:00' },
+  ])
+  assert.equal(valor.ratos_de_los_demas_hasta, undefined)
+})
+
+test('ver_agenda: los ratos de los demás se piden como mucho a 45 días y dice hasta dónde llegan', async () => {
+  // El rango por omisión (4 semanas) cabe; uno de 60 días se recorta a 45 desde el primero
+  const corto = await llamar('ver_agenda', {}, () => [])
+  assert.equal(corto.valor.ratos_de_los_demas_hasta, undefined)
+  const largo = await llamar('ver_agenda', { desde: '2027-01-12', hasta: '2027-03-12' }, () => [])
+  const args = delTipo(largo.llamadas, 'agendas')[0].args as { desde: string; hasta: string }
+  assert.equal(args.desde, '2027-01-12T08:00:00.000Z')
+  assert.equal(args.hasta, '2027-02-26T08:00:00.000Z')
+  assert.ok(Date.parse(args.hasta) - Date.parse(args.desde) <= 45 * 24 * 3600 * 1000)
+  assert.equal(largo.valor.ratos_de_los_demas_hasta, '2027-02-26')
+  // Los eventos y los tuyos siguen mirando todo el rango
+  assert.equal(delTipo(largo.llamadas, 'eventos')[0].pasos[2][1][1], '2027-03-13T08:00:00.000Z')
 })
 
 test('ver_agenda en zona de Chile: las mismas horas, tres horas antes del día siguiente en enero (verano en Chile)', async () => {
@@ -218,9 +249,10 @@ test('ver_agenda en zona de Chile: las mismas horas, tres horas antes del día s
 test('ver_agenda sin fechas: desde hoy en California, cuatro semanas, y no pregunta por lo que no hay', async () => {
   const { valor, llamadas } = await llamar('ver_agenda', {}, () => [])
   assert.deepEqual([valor.desde, valor.hasta], ['2027-01-12', '2027-02-08'])
-  assert.deepEqual(llamadas.map((l) => l.nombre), ['eventos', 'ocupados'])
+  assert.deepEqual(llamadas.map((l) => l.nombre), ['eventos', 'ocupados', 'agendas'])
   assert.deepEqual(valor.eventos, [])
   assert.deepEqual(valor.ratos_ocupados, [])
+  assert.deepEqual(valor.ratos_ocupados_de_los_demas, [])
   // Para el que no está allá ese día, lo dice
   const { valor: otro } = await llamar('ver_agenda', {}, (l) => (l.nombre === 'eventos' ? [evento()] : []), { yo: personaDePrueba({ ...yo, id: YO, llega: '2027-02-01', vuelve: '2027-02-20' }) })
   assert.equal(otro.eventos[0].yo, 'no')
@@ -606,13 +638,43 @@ test('sacar_de_evento llama a sacar_de_evento', async () => {
 // ---------- ratos ocupados ----------
 
 test('crear_rato_ocupado inserta titulo, inicio y fin (la base pone a la persona), con las horas en UTC', async () => {
-  const responder: Responder = (l) => (l.nombre === 'ocupados' ? [{ id: RATO, persona: YO, titulo: 'Llamada', inicio: '2027-01-13T17:00:00.000Z', fin: '2027-01-13T18:00:00.000Z' }] : [])
+  const responder: Responder = (l) => (l.nombre === 'ocupados' ? [{ id: RATO, persona: YO, titulo: 'Llamada', privado: false, inicio: '2027-01-13T17:00:00.000Z', fin: '2027-01-13T18:00:00.000Z' }] : [])
   const california = await llamar('crear_rato_ocupado', { titulo: ' Llamada ', inicio: '2027-01-13 09:00', fin: '2027-01-13 10:00' }, responder)
-  assert.deepEqual(california.llamadas[0].pasos, [['insert', [{ titulo: 'Llamada', inicio: '2027-01-13T17:00:00.000Z', fin: '2027-01-13T18:00:00.000Z' }]], ['select', ['*']], ['single', []]])
-  assert.deepEqual(california.valor, { listo: true, rato_ocupado: { id: RATO, titulo: 'Llamada', empieza: '2027-01-13 09:00', termina: '2027-01-13 10:00' } })
+  assert.deepEqual(california.llamadas[0].pasos, [['insert', [{ titulo: 'Llamada', inicio: '2027-01-13T17:00:00.000Z', fin: '2027-01-13T18:00:00.000Z', privado: false }]], ['select', ['*']], ['single', []]])
+  assert.deepEqual(california.valor, { listo: true, rato_ocupado: { id: RATO, titulo: 'Llamada', privado: false, empieza: '2027-01-13 09:00', termina: '2027-01-13 10:00' } })
   // En Chile, en enero: 09:00 es 12:00 UTC
   const chile = await llamar('crear_rato_ocupado', { titulo: 'Llamada', inicio: '2027-01-13 09:00', fin: '2027-01-13 10:00', zona: 'chile' }, responder)
-  assert.deepEqual((chile.llamadas[0].pasos[0][1] as [{ inicio: string; fin: string }])[0], { titulo: 'Llamada', inicio: '2027-01-13T12:00:00.000Z', fin: '2027-01-13T13:00:00.000Z' })
+  assert.deepEqual((chile.llamadas[0].pasos[0][1] as [{ inicio: string; fin: string }])[0], { titulo: 'Llamada', inicio: '2027-01-13T12:00:00.000Z', fin: '2027-01-13T13:00:00.000Z', privado: false })
+})
+
+test('crear_rato_ocupado con privado manda privado a la base y lo devuelve; la descripción dice qué ve el grupo', async () => {
+  const { valor, llamadas } = await llamar('crear_rato_ocupado', { titulo: 'Terapia', inicio: '2027-01-13 09:00', fin: '2027-01-13 10:00', privado: true }, (l) =>
+    l.nombre === 'ocupados' ? [{ id: RATO, persona: YO, titulo: 'Terapia', privado: true, inicio: '2027-01-13T17:00:00.000Z', fin: '2027-01-13T18:00:00.000Z' }] : [],
+  )
+  assert.equal((llamadas[0].pasos[0][1] as [{ privado: boolean }])[0].privado, true)
+  assert.equal(valor.rato_ocupado.privado, true)
+  const { descripcion } = herramientaDe('crear_rato_ocupado')
+  assert.match(descripcion, /«Ocupado»/)
+  assert.match(descripcion, /Entendido/)
+  assert.ok(z.object(herramientaDe('crear_rato_ocupado').entrada).safeParse({ titulo: 'x', inicio: 'a', fin: 'b', privado: 'sí' }).success === false)
+})
+
+test('marcar_rato_privado cambia ocupados.privado de un rato tuyo (la política de la base deja solo los tuyos)', async () => {
+  const { valor, llamadas } = await llamar('marcar_rato_privado', { rato: RATO, privado: true }, () => [{ id: RATO }])
+  assert.deepEqual(llamadas[0].pasos, [['update', [{ privado: true }]], ['eq', ['id', RATO]], ['select', ['id']]])
+  assert.deepEqual(valor, { listo: true, rato: RATO, privado: true })
+  const quita = await llamar('marcar_rato_privado', { rato: RATO, privado: false }, () => [{ id: RATO }])
+  assert.deepEqual(quita.llamadas[0].pasos[0], ['update', [{ privado: false }]])
+  const ajeno = await llamar('marcar_rato_privado', { rato: RATO, privado: true }, () => [])
+  assert.equal(ajeno.texto, 'No encontré ese rato ocupado entre los tuyos.')
+  const malId = await llamar('marcar_rato_privado', { rato: 'abc', privado: true }, () => [])
+  assert.match(malId.texto, /no es un id de un rato ocupado/)
+  assert.equal(malId.llamadas.length, 0)
+})
+
+test('el encabezado sigue siendo verdad: ninguna herramienta de eventos toca Google Calendar', async () => {
+  const fuente = (await import('node:fs')).readFileSync(new URL('./eventos.ts', import.meta.url), 'utf8')
+  assert.doesNotMatch(fuente, /ocupados_google|calendarios|privados_google|marcar_privado_google/)
 })
 
 test('crear_rato_ocupado: valida el título y las horas', async () => {

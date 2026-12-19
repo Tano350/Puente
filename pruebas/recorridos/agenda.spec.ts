@@ -21,7 +21,7 @@ test.describe('Agenda', () => {
     await abrir(page, AGENDA)
     await expect(page.getByRole('heading', { name: a.titulo, level: 1 })).toBeVisible()
     const vistas = page.getByRole('tablist', { name: a.vista.vistas })
-    for (const nombre of [a.vista.nombres.mes, a.vista.nombres.semana, a.vista.nombres.dia]) {
+    for (const nombre of [a.vista.nombres.personas, a.vista.nombres.mes, a.vista.nombres.semana, a.vista.nombres.dia]) {
       await vistas.getByRole('tab', { name: nombre }).click()
       await expect(vistas.getByRole('tab', { name: nombre })).toHaveAttribute('aria-selected', 'true')
       await expect(page.getByRole('tabpanel', { name: nombre })).toBeVisible()
@@ -41,6 +41,112 @@ test.describe('Agenda', () => {
       await expect(page.getByText('Semana del 18 al 24 de enero')).toBeVisible()
       await expect(evento(page, 'Visita a Tesla')).toHaveCount(0)
     }
+  })
+
+  test('las pestañas se recorren con las flechas, también Personas', async ({ page }) => {
+    await abrir(page, AGENDA)
+    const vistas = page.getByRole('tablist', { name: a.vista.vistas })
+    await vistas.getByRole('tab', { name: a.vista.nombres.mes }).click()
+    await page.keyboard.press('ArrowRight')
+    await expect(vistas.getByRole('tab', { name: a.vista.nombres.personas })).toHaveAttribute('aria-selected', 'true')
+    await expect(vistas.getByRole('tab', { name: a.vista.nombres.personas })).toBeFocused()
+    await page.keyboard.press('ArrowRight')
+    await expect(vistas.getByRole('tab', { name: a.vista.nombres.dia })).toHaveAttribute('aria-selected', 'true')
+    await page.keyboard.press('End')
+    await expect(vistas.getByRole('tab', { name: a.vista.nombres.personas })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  test('Personas: lo de cada uno en el día y el día de una persona', async ({ page }) => {
+    await abrir(page, AGENDA)
+    await page.getByRole('tab', { name: a.vista.nombres.personas }).click()
+    const p = a.personas
+    // "Tú" primero; quien no ha entrado dice «Sin entrar»
+    const filas = page.getByRole('tabpanel', { name: a.vista.nombres.personas }).getByRole('listitem')
+    await expect(filas.first().getByRole('button')).toHaveAccessibleName(new RegExp(`^${p.tu}, `))
+    await expect(page.getByRole('button', { name: new RegExp(`, ${p.sinEntrar}$`) })).toHaveCount(2)
+    // Diego: 5 eventos de Puente a los que va (uno pasa de las 20) y 2 ocupados
+    await expect(page.getByRole('button', { name: `Diego, ${p.resumen(5, 2)}` })).toBeVisible()
+    await expect(page.getByText(p.evento, { exact: true })).toBeVisible()
+
+    // Vicente no ha tocado «Entendido»: lo suyo sale «Ocupado»
+    await page.getByRole('button', { name: /^Vicente, / }).click()
+    const suDia = esCelular(page) ? page.getByRole('region', { name: 'Vicente Morales' }) : page.getByRole('complementary', { name: p.agendaDe('Vicente Morales') })
+    await expect(suDia.getByRole('heading', { name: 'Vicente Morales' })).toBeVisible()
+    await expect(suDia.getByText(p.ocupado, { exact: true })).toBeVisible()
+    await expect(suDia.getByText('Llamada con mi mamá')).toHaveCount(0)
+    // Un evento al que va, con tu estado
+    await expect(suDia.getByText('Charla en Stripe')).toBeVisible()
+    // Lo de los demás no tiene candado
+    await expect(suDia.getByRole('switch', { name: a.privado.privado })).toHaveCount(0)
+
+    if (esCelular(page)) {
+      // «< Todos» vuelve a la rejilla
+      await page.getByRole('button', { name: p.todos }).click()
+      await expect(page.getByRole('button', { name: /^Diego, / })).toBeVisible()
+      await page.getByRole('button', { name: /^Diego, / }).click()
+    } else {
+      // En el computador la fila elegida se marca
+      await expect(page.getByRole('button', { name: /^Vicente, / })).toHaveAttribute('aria-pressed', 'true')
+      await page.getByRole('button', { name: /^Diego, / }).click()
+    }
+    // Diego ya tocó «Entendido»: se ve el título de lo suyo, salvo lo privado
+    await expect(page.getByText('Llamada con mi socio')).toBeVisible()
+    await expect(page.getByText('Revisar contrato')).toHaveCount(0)
+
+    // Al día siguiente, de a un día
+    if (!esCelular(page)) {
+      await page.getByRole('button', { name: a.vista.siguiente.personas }).click()
+      await expect(page.getByText('Miércoles 13 de enero')).toBeVisible()
+      await expect(page.getByText('Llamada con Bodega Viva')).toBeVisible()
+    }
+  })
+
+  test('el candado «Privado» en lo tuyo, en el Día', async ({ page }) => {
+    await abrir(page, AGENDA)
+    await page.getByRole('tab', { name: a.vista.nombres.dia }).click()
+    // Lo de tu Google Calendar: «Llamar al banco» se ve; «Llamada con mi familia» es privado y se ve «Ocupado»
+    await expect(page.getByText('Llamar al banco')).toBeVisible()
+    const candados = page.getByRole('switch', { name: a.privado.privado })
+    await expect(candados).toHaveCount(2)
+    await expect(candados.nth(0)).toHaveAttribute('aria-checked', 'false')
+    await expect(candados.nth(1)).toHaveAttribute('aria-checked', 'true')
+    // Lo de Google no se abre: no hay hoja
+    await expect(page.getByRole('button', { name: /^Llamar al banco, ocupado/ })).toHaveCount(0)
+
+    await candados.nth(0).click()
+    await expect(page.getByRole('status').filter({ hasText: a.privado.grupoSoloVe })).toBeVisible()
+    await expect(candados.nth(0)).toHaveAttribute('aria-checked', 'true')
+    await expect(page.getByText('Llamar al banco')).toHaveCount(0)
+
+    await candados.nth(1).click()
+    await expect(page.getByRole('status').filter({ hasText: a.privado.grupoVe })).toBeVisible()
+    await expect(page.getByText('Llamada con mi familia')).toBeVisible()
+  })
+
+  test('la hoja del rato: «Privado» y borrar con deshacer', async ({ page }) => {
+    await abrir(page, AGENDA)
+    await page.getByRole('tab', { name: a.vista.nombres.dia }).click()
+    await page.getByRole('button', { name: /^Viernes 15 de enero/ }).click()
+    const rato = page.getByRole('button', { name: /^Clase online, ocupado/ })
+    await rato.click()
+    const hoja = page.getByRole('dialog', { name: 'Clase online' })
+    const interruptor = hoja.getByRole('switch', { name: a.privado.privado })
+    // Es privado: el grupo solo ve «Ocupado»
+    await expect(interruptor).toHaveAttribute('aria-checked', 'true')
+    await expect(hoja.getByText(a.privado.grupoSoloVe)).toBeVisible()
+    await interruptor.click()
+    await expect(interruptor).toHaveAttribute('aria-checked', 'false')
+    await expect(hoja.getByText(a.privado.grupoVeTitulo('Clase online'))).toBeVisible()
+
+    // Borrar y deshacer: vuelve como estaba, sin privado
+    await hoja.getByRole('button', { name: a.rato.borrar }).click()
+    const aviso = page.getByRole('status').filter({ hasText: a.rato.borraste('Clase online') })
+    await expect(aviso).toBeVisible()
+    await expect(rato).toHaveCount(0)
+    await aviso.getByRole('button', { name: es.deshacer }).click()
+    await expect(rato).toBeVisible()
+    await rato.click()
+    await expect(page.getByRole('dialog', { name: 'Clase online' }).getByRole('switch', { name: a.privado.privado })).toHaveAttribute('aria-checked', 'false')
   })
 
   test('la agenda no se limita a enero y febrero', async ({ page }) => {

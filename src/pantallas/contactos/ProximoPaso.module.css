@@ -1,0 +1,144 @@
+/* ---------- En el contacto, igual que las notas ---------- */
+.paso {
+  margin-top: 22px;
+}
+
+.cabeza {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+}
+
+.rotulo {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--sec);
+}
+
+.cambiar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  margin-right: -8px;
+  padding: 0 8px;
+  border: none;
+  background: transparent;
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.cambiar[aria-disabled='true'],
+.enlace[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.tarjeta {
+  margin-top: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--borde);
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+.redactar textarea {
+  field-sizing: content;
+  max-height: 40vh;
+}
+
+.oculto {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.fecha {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  margin-top: 10px;
+}
+
+.fecha > :first-child {
+  flex: 1;
+  max-width: 220px;
+}
+
+.botones {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.enlace {
+  height: 44px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--sec);
+  font-size: 15px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* ---------- El paso y su fecha (en el contacto y en la lista) ---------- */
+.texto,
+.para {
+  display: block;
+}
+
+.texto {
+  font-size: 15px;
+  line-height: 21px;
+  overflow-wrap: anywhere;
+}
+
+.para,
+.reunion {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--sec);
+}
+
+.para[data-vencido] {
+  color: var(--en-contra);
+}
+
+.viene {
+  display: block;
+  min-width: 0;
+}
+
+.reunion {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.reunion svg {
+  flex: none;
+}
+
+@media (min-width: 1024px) {
+  .paso {
+    margin-top: 20px;
+  }
+
+  .cabeza {
+    min-height: 40px;
+  }
+
+  .cambiar {
+    height: 40px;
+  }
+}

@@ -79,6 +79,7 @@ export function personaDePrueba(cambios: Partial<Persona> = {}): Persona {
     correo: 'yo@example.com',
     nombre: 'Josefa Pérez',
     administra: false,
+    aviso_agenda_en: null,
     avisos: {},
     bienvenida_en: '2026-11-02T12:00:00Z',
     carrera: 'Ingeniería Civil',

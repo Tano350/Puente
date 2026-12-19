@@ -53,8 +53,9 @@
   opacity: 0.45;
 }
 
-/* Lo anotado sin señal que todavía no sube */
-.sinSubir {
+/* Lo anotado sin señal que todavía no sube, y el grupo */
+.sinSubir,
+.grupo {
   display: flex;
   align-items: center;
   gap: 6px;

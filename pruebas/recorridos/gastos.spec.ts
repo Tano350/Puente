@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises'
+import { PDFDocument } from 'pdf-lib'
 import { expect, test, type Page } from '@playwright/test'
 import { abrir, es, esCelular } from './ayuda.ts'
 
@@ -431,6 +433,56 @@ test.describe('Gastos', () => {
     await uber.click()
     await expect(uber).toHaveAttribute('aria-checked', 'true')
     await expect(page.getByText(g.rendicion.cuantos(1))).toBeVisible()
+  })
+
+  test('comprobante PDF: se adjunta al anotar y se incluye en la rendición filtrada', async ({ page }) => {
+    const recibo = await PDFDocument.create()
+    for (const texto of ['Página de prueba uno', 'Página de prueba dos']) recibo.addPage().drawText(texto)
+    await abrir(page, GASTOS)
+    const p = await anotar(page)
+    await p.getByRole('textbox', { name: an.queFue }).fill('Comprobante PDF de prueba')
+    await p.getByRole('textbox', { name: an.monto }).fill('48')
+    await soloEntre(p, ['Tú', 'Andrés'])
+    await p.getByRole('button', { name: g.grupo.titulo, exact: true }).click()
+    await page.getByRole('dialog', { name: g.grupo.titulo }).getByRole('button', { name: 'Casa Palo Alto' }).click()
+    await page.locator('#anotar-foto').setInputFiles({ name: 'recibo.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await recibo.save()) })
+    await expect(p.getByRole('button', { name: an.verFoto })).toBeVisible()
+    await p.getByRole('button', { name: an.anotar }).click()
+    await expect(page.getByRole('status').filter({ hasText: g.lista.anotaste('Comprobante PDF de prueba') })).toBeVisible()
+    if (esCelular(page)) await page.getByRole('tab', { name: g.pestanas.rendicion }).click()
+    else {
+      await panel(page, 'Comprobante PDF de prueba').getByRole('button', { name: es.cerrar }).click()
+      await page.getByRole('button', { name: g.rendicion.prepararRendicion }).click()
+    }
+    const lista = esCelular(page) ? page.getByRole('main') : page.getByRole('complementary', { name: g.pestanas.rendicion })
+    await lista.getByRole('button', { name: g.grupo.titulo, exact: true }).click()
+    await page.getByRole('radio', { name: 'Casa Palo Alto' }).click()
+    await expect(lista.getByRole('checkbox', { name: /Café con Laura Chen/ })).toHaveCount(0)
+    const fila = lista.getByRole('checkbox', { name: /Comprobante PDF de prueba/ })
+    if (await fila.getAttribute('aria-checked') !== 'true') await fila.click()
+    await expect(lista.getByText('US$ 24,00', { exact: true }).first()).toBeVisible()
+    const descarga = page.waitForEvent('download')
+    await lista.getByRole('button', { name: g.rendicion.descargar }).click()
+    const archivo = await (await descarga).path()
+    const pdf = await PDFDocument.load(await readFile(archivo ?? ''))
+    expect(pdf.getPageCount()).toBe(3)
+  })
+
+  test('grupo: la lista se filtra por uno, por los que no tienen, y vuelve a todos', async ({ page }) => {
+    await abrir(page, GASTOS)
+    const filtro = (nombre: string) => page.getByRole('main').getByRole('button', { name: nombre, exact: true })
+    await expect(gasto(page, 'Café con Laura Chen')).toBeVisible()
+    await filtro(g.grupo.titulo).click()
+    await page.getByRole('radio', { name: 'Casa Palo Alto' }).click()
+    await expect(gasto(page, 'Café con Laura Chen')).toHaveCount(0)
+    await expect(gasto(page, 'Airbnb')).toBeVisible()
+    await filtro(g.grupo.es('Casa Palo Alto')).click()
+    await page.getByRole('radio', { name: g.grupo.sinGrupo }).click()
+    await expect(gasto(page, 'Café con Laura Chen')).toBeVisible()
+    await expect(gasto(page, 'Airbnb')).toHaveCount(0)
+    await filtro(g.grupo.es(g.grupo.sinGrupo)).click()
+    await page.getByRole('radio', { name: g.grupo.todos }).click()
+    await expect(gasto(page, 'Airbnb')).toBeVisible()
   })
 
   test('rendición: lo que pagaste sin tener parte se nombra, y el nombre abre el gasto', async ({ page }) => {

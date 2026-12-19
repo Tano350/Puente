@@ -55,7 +55,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   margin-top: 12px;
 }
 
@@ -92,18 +92,37 @@
   color: var(--fondo);
 }
 
-.filtrar {
+.filtrar,
+.seguimiento {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  flex: none;
   height: 44px;
-  padding: 0 12px;
+  padding: 0 11px;
   border: 1.5px solid var(--regla);
   border-radius: 6px;
   background: transparent;
   font-size: 15px;
   font-weight: 500;
   cursor: pointer;
+}
+
+.seguimiento[aria-pressed='true'] {
+  border-color: var(--tinta);
+  background: var(--tinta);
+  color: var(--fondo);
+}
+
+/* Donde no cabe la palabra queda el ícono: con filtros puestos (abajo se ven cuáles) y en pantallas angostas */
+.filtrarTexto:has(+ .cuenta) {
+  display: none;
+}
+
+@media (max-width: 384px) {
+  .filtrarTexto {
+    display: none;
+  }
 }
 
 .cuenta {
@@ -249,8 +268,8 @@
 }
 
 .buscadorPc {
-  flex: none;
-  width: 320px;
+  flex: 0 1 320px;
+  min-width: 0;
 }
 
 /* Sin relleno a los lados: el panel encima llega hasta el borde derecho */
@@ -294,4 +313,22 @@
 .agregar[aria-disabled='true'] {
   opacity: 0.45;
   cursor: default;
+}
+
+/* «Seguimiento» en el computador: la lista por estado, a lo ancho; con el panel abierto, en lo que queda a la izquierda */
+.seguimientoPc {
+  /* La lista se ordena según lo que queda a la izquierda del panel (ListaPorEtapa.module.css) */
+  container-type: inline-size;
+  height: 100%;
+  overflow-y: auto;
+  padding: 0 32px 24px;
+}
+
+.seguimientoPc > * {
+  max-width: 1000px;
+  margin-top: 0;
+}
+
+.pc[data-panel='true'] .seguimientoPc {
+  padding-right: 462px;
 }

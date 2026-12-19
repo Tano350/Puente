@@ -29,6 +29,7 @@ import {
   type Parte,
 } from '../../datos/gastos.ts'
 import { integrantes } from '../../datos/grupo.ts'
+import { leInteresa, useInteresados, useTemas } from '../../datos/intereses.ts'
 import { primerNombre } from '../../datos/nombres.ts'
 import { useSesion } from '../../datos/sesion.tsx'
 import { useSinSubir } from '../../datos/sinSenal.ts'
@@ -53,7 +54,7 @@ import {
   type Moneda,
 } from './AnotarBorrador.ts'
 import { AnotarDolar } from './AnotarDolar.tsx'
-import { AnotarCategoria, AnotarDivision, AnotarQuienPago } from './AnotarElegir.tsx'
+import { AnotarCategoria, AnotarDivision, AnotarGrupo, AnotarQuienPago } from './AnotarElegir.tsx'
 import { AnotarEntreQuienes } from './AnotarEntreQuienes.tsx'
 import { AnotarFechaFoto, type Boleta } from './AnotarFechaFoto.tsx'
 import { iconoDe } from './categorias.ts'
@@ -94,7 +95,7 @@ function Formulario({ computador, gasto, onCerrar, onListo, yo, personas, partes
   const [boleta, setBoleta] = useState<Boleta>(gasto?.boleta ? { tipo: 'guardada', ruta: gasto.boleta } : { tipo: 'nada' })
   const [preparando, setPreparando] = useState(false)
   const [fotoMala, setFotoMala] = useState(false)
-  const [eligiendo, setEligiendo] = useState<'pago' | 'categoria' | 'division' | 'dolar' | null>(null)
+  const [eligiendo, setEligiendo] = useState<'pago' | 'categoria' | 'division' | 'dolar' | 'grupo' | null>(null)
   const [guardando, setGuardando] = useState(false)
   const [fallo, setFallo] = useState<'gasto' | 'foto' | null>(null)
   // Para no anotarlo dos veces si tocan el botón seguido, antes de que se vea "ocupado"
@@ -123,6 +124,11 @@ function Formulario({ computador, gasto, onCerrar, onListo, yo, personas, partes
   const divisiones: readonly Division[] = !gasto || gasto.creado_por === yo.id ? DIVISIONES : DIVISIONES.filter((d) => d !== 'solo')
   const pagador = cuenta.pagador === yo.id ? tg.ti : (nombres.get(cuenta.pagador) ?? primerNombre(personas.find((p) => p.id === cuenta.pagador) ?? { nombre: null, correo: '' }))
   const titulo = gasto ? t.editar : t.titulo
+  // El grupo se elige entre los tuyos; al editar, también está el que ya tenía
+  const { data: temas } = useTemas()
+  const { data: interesados } = useInteresados()
+  const grupos = (temas ?? []).filter((g) => g.id === gasto?.tema || leInteresa(g.id, yo.id, interesados ?? []))
+  const grupo = grupos.find((g) => g.id === borrador.tema) ?? null
 
   // "soloFormato": el mismo monto, ordenado al salir del campo; no corrige nada, así que los errores siguen
   const cambiar = (cambios: Partial<Borrador>, soloFormato = false) => {
@@ -239,7 +245,9 @@ function Formulario({ computador, gasto, onCerrar, onListo, yo, personas, partes
     }
     let listo: Gasto
     try {
-      listo = !base ? await anotarGasto(datos) : mismosDatos(datos, base.datos) ? base.gasto : await cambiarGasto(base.gasto.id, datos)
+      // El grupo va solo si se cambió, para no pisar el que le haya puesto otra persona
+      const cambios = base && datos.tema === base.datos.tema ? { ...datos, tema: undefined } : datos
+      listo = !base ? await anotarGasto(datos) : mismosDatos(datos, base.datos) ? base.gasto : await cambiarGasto(base.gasto.id, cambios)
       guardado.current = { gasto: listo, datos }
     } catch {
       terminar()
@@ -329,6 +337,19 @@ function Formulario({ computador, gasto, onCerrar, onListo, yo, personas, partes
       buscando={buscando}
       onListo={ponerDolar}
       onDelDia={usarDelDia}
+      onCerrar={() => setEligiendo(null)}
+    />
+  )
+  const elegirGrupo = (
+    <AnotarGrupo
+      computador={computador}
+      abierto={eligiendo === 'grupo'}
+      grupos={grupos}
+      elegido={grupo?.id ?? null}
+      onElegir={(tema) => {
+        cambiar({ tema })
+        setEligiendo(null)
+      }}
       onCerrar={() => setEligiendo(null)}
     />
   )
@@ -471,6 +492,11 @@ function Formulario({ computador, gasto, onCerrar, onListo, yo, personas, partes
         titulo={borrador.titulo}
         fecha={borrador.fecha}
         boleta={boleta}
+        grupo={
+          grupos.length > 0
+            ? { nombre: grupo?.nombre ?? null, abierto: eligiendo === 'grupo', onAbrir: () => setEligiendo(eligiendo === 'grupo' ? null : 'grupo'), menu: computador && elegirGrupo }
+            : null
+        }
         onFecha={(fecha) => cambiar({ fecha })}
         onArchivo={(archivo) => void elegirFoto(archivo)}
         onQuitar={() => {
@@ -579,6 +605,7 @@ function Formulario({ computador, gasto, onCerrar, onListo, yo, personas, partes
       {elegirDivision}
       {elegirCategoria}
       {elegirDolar}
+      {elegirGrupo}
       <Hoja abierta={enPesos} etiqueta={t.enPesos} alerta onCerrar={() => setEnPesos(false)}>
         <div ref={pregunta} tabIndex={-1} className={estilos.hojaPregunta}>
           <TituloHoja>{t.enPesos}</TituloHoja>

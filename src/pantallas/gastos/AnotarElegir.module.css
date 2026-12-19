@@ -127,8 +127,9 @@
   box-shadow: 0 16px 40px var(--sombra);
 }
 
-/* Bajo la frase "Pagado por …" (aunque ocupe dos líneas), de lado a lado */
-.menuPago {
+/* Bajo la frase "Pagado por …" (aunque ocupe dos líneas) o bajo las fichas, de lado a lado */
+.menuPago,
+.menuGrupo {
   top: calc(100% + 10px);
   right: 0;
   left: 0;
