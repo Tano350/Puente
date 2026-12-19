@@ -1,5 +1,4 @@
-import { useState } from 'react'
-import { Navigate, useLocation, useNavigate, useParams } from 'react-router'
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import { ConPastilla } from '../../componentes/ConPastilla.tsx'
 import { Aviso } from '../../componentes/Controles.tsx'
 import { Icono } from '../../componentes/Icono.tsx'
@@ -39,10 +38,12 @@ export function Tareas() {
   const { data: temas } = useTemas()
   const { data: interesados } = useInteresados()
   const estadoDeRuta = location.state as EstadoDeRuta
-  // Desde Hoy, "N tareas más" abre la lista en "Mías"
-  const [mias, setMias] = useState(estadoDeRuta?.ver === 'mias')
-  // La ficha de un grupo elegida (excluye a «Mías»)
-  const [grupoId, setGrupoId] = useState<string | null>(null)
+  // Lo que se ve va en la dirección (?ver=grupo&grupo=…): se conserva al editar, al volver y al recargar
+  const filtros = new URLSearchParams(location.search)
+  const vista = filtros.get('ver') ?? estadoDeRuta?.ver
+  const mias = vista === 'mias'
+  const porGrupo = vista === 'grupos'
+  const grupoId = vista === 'grupo' ? filtros.get('grupo') : null
   const estados = useEstados(tareas, asignados, sesion.tipo === 'dentro' ? sesion.persona.id : '')
   if (sesion.tipo !== 'dentro') return null
   const yo = sesion.persona
@@ -53,8 +54,8 @@ export function Tareas() {
   // Abrir agrega una entrada al historial; cerrar vuelve atrás si se abrió desde aquí, así el "atrás" del teléfono hace lo mismo
   const desdeAqui = estadoDeRuta?.desdeAqui === true
   const desdeHoy = estadoDeRuta?.desde === 'hoy'
-  const ir = (ruta: string, reemplazar = false, grupo?: string) => navigate(ruta, { replace: reemplazar, state: { desdeAqui: reemplazar ? desdeAqui : true, desde: estadoDeRuta?.desde, grupo } })
-  const volver = (ruta: string) => (desdeAqui ? navigate(-1) : navigate(ruta, { replace: true }))
+  const ir = (ruta: string, reemplazar = false, grupo?: string) => navigate({ pathname: ruta, search: location.search }, { replace: reemplazar, state: { desdeAqui: reemplazar ? desdeAqui : true, desde: estadoDeRuta?.desde, grupo } })
+  const volver = (ruta: string) => (desdeAqui ? navigate(-1) : navigate({ pathname: ruta, search: location.search }, { replace: true }))
   const cerrar = () => volver('/tareas')
   // En el computador, elegir otra tarea reemplaza a la que estaba abierta
   const abrir = (ruta: string, grupo?: string) => {
@@ -82,18 +83,25 @@ export function Tareas() {
   const orden = enOrden(ordenarLista(visibles, estados, mias, hoy))
   // Una ficha por grupo con tareas pendientes (y la del elegido, aunque ya no tenga); primero donde estás
   const conPendientes = new Set(todas.filter((x) => x.tema && !x.personal && !estados.get(x.id)?.completa).map((x) => x.tema))
-  const gruposFicha = gruposParaElegir((temas ?? []).filter((g) => conPendientes.has(g.id) || g.id === grupoActivo?.id), interesados ?? [], yo.id)
+  const grupos = gruposParaElegir(temas ?? [], interesados ?? [], yo.id)
+  const gruposFicha = grupos.filter((g) => conPendientes.has(g.id) || g.id === grupoActivo?.id)
+  const tareasPorGrupo = new Map(grupos.map((g) => [g.id, { pendientes: 0, hechas: 0 }]))
+  for (const tarea of todas) {
+    if (tarea.personal || !tarea.tema) continue
+    const resumen = tareasPorGrupo.get(tarea.tema)
+    if (resumen) resumen[estados.get(tarea.id)?.completa ? 'hechas' : 'pendientes']++
+  }
   const abierta = id && id !== 'nueva' ? todas.find((x) => x.id === id) : undefined
   // Una tarea que ya no está (borrada, deshecha o una dirección vieja) lleva a la lista
-  if (tareas && id && id !== 'nueva' && !abierta) return <Navigate to="/tareas" replace />
+  if (tareas && id && id !== 'nueva' && !abierta) return <Navigate to={{ pathname: '/tareas', search: location.search }} replace />
   // En el computador, sin tarea elegida queda abierta la primera de la lista
-  const elegida = abierta ?? (esComputador && !id ? orden[0] : undefined)
+  const elegida = abierta ?? (esComputador && !id && !porGrupo ? orden[0] : undefined)
 
   const alBorrar = (borrada: Tarea) => {
     if (esComputador) {
       const i = orden.findIndex((x) => x.id === borrada.id)
       const otra = orden[i + 1] ?? orden[i - 1]
-      navigate(otra ? `/tareas/${otra.id}` : '/tareas', { replace: true, state: { desdeAqui: false, desde: estadoDeRuta?.desde } })
+      navigate({ pathname: otra ? `/tareas/${otra.id}` : '/tareas', search: location.search }, { replace: true, state: { desdeAqui: false, desde: estadoDeRuta?.desde } })
     } else cerrar()
     aviso.mostrar(tl.borraste(borrada.titulo), () => void deshacer(() => devolverTarea(borrada.id)))
   }
@@ -111,7 +119,7 @@ export function Tareas() {
 
   const panel =
     id === 'nueva' ? (
-      <NuevaTarea computador={esComputador} grupoInicial={estadoDeRuta?.grupo} onCerrar={cerrar} onListo={alTerminar} />
+      <NuevaTarea computador={esComputador} grupoInicial={estadoDeRuta?.grupo ?? grupoActivo?.id} onCerrar={cerrar} onListo={alTerminar} />
     ) : abierta && accion === 'editar' && puedeCambiarTarea(abierta, yo) ? (
       <NuevaTarea computador={esComputador} tarea={abierta} onCerrar={() => volver(`/tareas/${abierta.id}`)} onListo={alTerminar} />
     ) : elegida ? (
@@ -131,26 +139,60 @@ export function Tareas() {
 
   const vacio = tareas?.length === 0
   const sinMias = !vacio && mias && orden.length === 0
-  const sinDelGrupo = !vacio && grupoActivo !== null && orden.length === 0
-  const elegirFicha = (nueva: { mias: boolean; grupo: string | null }) => {
-    setMias(nueva.mias)
-    setGrupoId(nueva.grupo)
+  const sinDelGrupo = grupoActivo !== null && orden.length === 0
+  const elegirFicha = (vista: 'todas' | 'mias' | 'grupos' | 'grupo', grupo?: string) => {
+    const siguientes = new URLSearchParams(filtros)
+    siguientes.set('ver', vista)
+    if (grupo) siguientes.set('grupo', grupo)
+    else siguientes.delete('grupo')
+    // Con otra ficha, la tarea abierta se cierra: puede no estar en la lista nueva
+    navigate({ pathname: '/tareas', search: siguientes.toString() }, { state: { ...estadoDeRuta, desdeAqui: false, grupo: undefined }, replace: true })
   }
-  // Todas, Mías y un grupo por ficha: una sola elegida; si son muchas, se deslizan de lado
+  const filtrosGrupos = new URLSearchParams(filtros)
+  filtrosGrupos.delete('ver')
+  filtrosGrupos.delete('grupo')
+  // «Por grupo»: todos los grupos, también los que no tienen tareas; tocar uno muestra las suyas
+  const verGrupos = (
+    <section className={estilos.agrupadas} aria-label={tl.porGrupo}>
+      {temas && grupos.length === 0 && <p className={estilos.sinGrupos}>{tl.noHayGrupos}</p>}
+      <ul className={estilos.resumenGrupos}>
+        {grupos.map((g) => {
+          const cuenta = tareasPorGrupo.get(g.id)
+          return (
+            <li key={g.id}>
+              <button type="button" className={estilos.resumenGrupo} onClick={() => elegirFicha('grupo', g.id)}>
+                <Icono nombre="grupo" medida={19} />
+                <span className={estilos.nombreGrupo}>{g.nombre}</span>
+                <span className={estilos.cuentaGrupo}>{tl.cuentaGrupo(cuenta?.pendientes ?? 0, cuenta?.hechas ?? 0)}</span>
+                <Icono nombre="derecha" medida={16} />
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+      <Link className={estilos.linkGrupos} to={{ pathname: '/grupo/grupos', search: filtrosGrupos.toString() }}>
+        {tl.gestionarGrupos}
+      </Link>
+    </section>
+  )
+  // Todas, Mías y un grupo por ficha: una sola elegida; al final, «Por grupo». Si son muchas, se deslizan de lado
   const segmento = (
     <div className={estilos.fichas}>
       <ConPastilla role="group" aria-label={tl.queVer} className={estilos.segmento}>
-        <button type="button" aria-pressed={!mias && !grupoActivo} onClick={() => elegirFicha({ mias: false, grupo: null })}>
+        <button type="button" aria-pressed={!mias && !grupoActivo && !porGrupo} onClick={() => elegirFicha('todas')}>
           {tl.todas}
         </button>
-        <button type="button" aria-pressed={mias} onClick={() => elegirFicha({ mias: true, grupo: null })}>
+        <button type="button" aria-pressed={mias} onClick={() => elegirFicha('mias')}>
           {tl.mias}
         </button>
         {gruposFicha.map((g) => (
-          <button key={g.id} type="button" aria-pressed={grupoActivo?.id === g.id} onClick={() => elegirFicha({ mias: false, grupo: g.id })}>
+          <button key={g.id} type="button" aria-pressed={grupoActivo?.id === g.id} onClick={() => elegirFicha('grupo', g.id)}>
             {g.nombre}
           </button>
         ))}
+        <button type="button" aria-pressed={porGrupo} onClick={() => elegirFicha('grupos')}>
+          {tl.porGrupo}
+        </button>
       </ConPastilla>
     </div>
   )
@@ -176,7 +218,17 @@ export function Tareas() {
       </button>
     </div>
   )
-  const sinTareasMias = <div className={estilos.sinMias}>{grupoActivo ? tl.sinGrupo(grupoActivo.nombre) : tl.sinMias}</div>
+  const sinTareasMias = (
+    <div className={estilos.sinMias}>
+      <div>{grupoActivo ? tl.sinGrupo(grupoActivo.nombre) : tl.sinMias}</div>
+      {grupoActivo && (
+        <button type="button" className={estilos.agregar} aria-disabled={sinRed} onClick={nuevaTarea}>
+          {tl.nuevaTarea}
+        </button>
+      )}
+    </div>
+  )
+  const contenido = porGrupo ? verGrupos : sinMias || sinDelGrupo ? sinTareasMias : vacio ? sinTareas : lista
 
   // ---------- Computador ----------
   if (esComputador) {
@@ -192,10 +244,10 @@ export function Tareas() {
             </button>
           </div>
         </div>
-        {!vacio && <div className={estilos.fichasPc}>{segmento}</div>}
+        <div className={estilos.fichasPc}>{segmento}</div>
         <div className={escritorio.cuerpo}>
           <div className={estilos.columnas}>
-            <div className={estilos.columna}>{vacio ? sinTareas : sinMias || sinDelGrupo ? sinTareasMias : lista}</div>
+            <div className={estilos.columna}>{contenido}</div>
             <div className={estilos.lado}>{panel}</div>
           </div>
         </div>
@@ -218,9 +270,9 @@ export function Tareas() {
             {tl.nueva}
           </button>
         </div>
-        {!vacio && <div className={estilos.controles}>{segmento}</div>}
+        <div className={estilos.controles}>{segmento}</div>
       </div>
-      {vacio ? sinTareas : sinMias || sinDelGrupo ? sinTareasMias : lista}
+      {contenido}
       <Aviso texto={aviso.texto} onDeshacer={aviso.deshacer} />
     </div>
   )

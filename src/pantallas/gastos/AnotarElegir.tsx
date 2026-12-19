@@ -5,6 +5,7 @@ import { Icono } from '../../componentes/Icono.tsx'
 import type { Persona } from '../../datos/consultas.ts'
 import { CATEGORIAS, type Categoria, type Division } from '../../datos/gastos.ts'
 import { coincide } from '../../datos/grupo.ts'
+import type { Tema } from '../../datos/intereses.ts'
 import { useTextos } from '../../textos.ts'
 import { iconoDe } from './categorias.ts'
 import estilos from './AnotarElegir.module.css'
@@ -170,7 +171,31 @@ export function AnotarDivision({ computador, abierto, divisiones, elegida, onEle
   )
 }
 
-type PropsCategoria ={ computador: boolean; abierto: boolean; elegida: Categoria; onElegir: (categoria: Categoria) => void; onCerrar: () => void }
+type PropsGrupo = { computador: boolean; abierto: boolean; grupos: Tema[]; elegido: string | null; onElegir: (grupo: string | null) => void; onCerrar: () => void }
+
+// El grupo del gasto, o ninguno
+export function AnotarGrupo({ computador, abierto, grupos, elegido, onElegir, onCerrar }: PropsGrupo) {
+  const t = useTextos().gastos.grupo
+  const opciones = [{ id: null, nombre: t.sinGrupo }, ...grupos]
+  return (
+    <Elegir computador={computador} abierto={abierto} titulo={t.titulo} clase={estilos.menuGrupo} onCerrar={onCerrar}>
+      <div className={computador ? estilos.divisionesMenu : estilos.opciones}>
+        {opciones.map(({ id, nombre }) => {
+          const si = id === elegido
+          return (
+            <button key={id ?? ''} type="button" className={computador ? estilos.opcionMenu : estilos.opcion} aria-pressed={si} onClick={() => onElegir(id)}>
+              {!computador && <span className={estilos.radio} aria-hidden="true" />}
+              <span className={computador ? estilos.nombreMenu : estilos.nombre}>{nombre}</span>
+              {computador && si && <Marca />}
+            </button>
+          )
+        })}
+      </div>
+    </Elegir>
+  )
+}
+
+type PropsCategoria = { computador: boolean; abierto: boolean; elegida: Categoria; onElegir: (categoria: Categoria) => void; onCerrar: () => void }
 
 // La categoría, por si la que se eligió sola no es la que corresponde
 export function AnotarCategoria({ computador, abierto, elegida, onElegir, onCerrar }: PropsCategoria) {

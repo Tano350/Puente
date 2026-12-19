@@ -1,7 +1,7 @@
 import type { Persona } from '../../datos/consultas.ts'
 import { conMayuscula, diaLargo, hora } from '../../datos/fechas.ts'
 import { useTextos } from '../../textos.ts'
-import { diasDelMes, type Pieza } from './AgendaDatos.ts'
+import { diasDelMes, esDeTodoElDia, type Pieza } from './AgendaDatos.ts'
 import estilos from './AgendaMes.module.css'
 
 type Props = {
@@ -36,7 +36,8 @@ export function AgendaMes({ dia, piezas, computador, hoy, yo, soloVoy, onDia }: 
         <>
           {muestra.map((p) => (
             <span key={p.id} className={estilos.ficha} data-tipo={p.tipo === 'ocupado' ? 'ocupado' : p.proxima ? 'proxima' : p.mio ? 'mio' : 'ajeno'}>
-              {hora(p.inicio)} {p.titulo}
+              {!esDeTodoElDia(p) && `${hora(p.inicio)} `}
+              {p.titulo}
             </span>
           ))}
           {lista.length > 3 && <span className={estilos.mas}>{tv.masEventos(lista.length - 2)}</span>}

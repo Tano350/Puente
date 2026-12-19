@@ -386,3 +386,63 @@
   border: 1px solid var(--tinta);
   background: repeating-linear-gradient(135deg, var(--tinta) 0 1.5px, transparent 1.5px 4px);
 }
+
+/* ---------- Lo de todo el día (de «Mis calendarios»): una fila bajo los días, rayada como lo ocupado ---------- */
+.todoElDia {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 3px;
+  color: var(--sec);
+}
+
+span.todoElDia {
+  text-align: right;
+  font-size: 11px;
+  line-height: 13px;
+}
+
+div.todoElDia {
+  border-left: 1px solid var(--borde);
+}
+
+div.todoElDia[data-hoy='true'] {
+  background: var(--fondo);
+}
+
+.semanaPc .todoElDia {
+  border-bottom: 1px solid var(--regla);
+}
+
+.semanaPc span.todoElDia {
+  padding: 5px 8px 5px 0;
+}
+
+.entero {
+  display: block;
+  border: 1px solid var(--tinta);
+  border-radius: 3px;
+}
+
+.semanaPc .entero {
+  overflow: hidden;
+  padding: 2px 6px;
+  border: 1.5px solid var(--sec);
+  border-radius: 5px;
+  background: repeating-linear-gradient(135deg, var(--regla) 0 2px, transparent 2px 7px);
+  color: var(--tinta);
+  font-size: 12px;
+  line-height: 15px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.semana .entero {
+  height: 10px;
+  background: repeating-linear-gradient(135deg, var(--tinta) 0 1.5px, transparent 1.5px 5px);
+}
+
+.semana .entero[data-pasada='true'] {
+  opacity: 0.5;
+}

@@ -16,6 +16,8 @@ import { useSesion } from '../../datos/sesion.tsx'
 import { useTextos } from '../../textos.ts'
 import { AnotarGasto } from './AnotarGasto.tsx'
 import { DetalleGasto } from './DetalleGasto.tsx'
+import { useFiltroGrupo } from './FiltroDatos.ts'
+import { FiltroGrupo } from './FiltroGrupo.tsx'
 import { ListaGastos } from './ListaGastos.tsx'
 import { ResumenRendicion, VistaRendicion } from './Rendicion.tsx'
 import { TarjetaSaldo, VistaSaldos } from './Saldos.tsx'
@@ -42,6 +44,7 @@ export function Gastos() {
   const personas = usePersonas()
   const aviso = useAviso()
   const conectado = useConectado()
+  const { grupo, elegirGrupo, esDelGrupo } = useFiltroGrupo()
   const estado = location.state as { desdeAqui?: boolean; ver?: string; saldar?: boolean } | null
   const pedida = PESTANAS.find((p) => p === estado?.ver)
   const [pestana, setPestana] = useState<Pestana>(pedida ?? 'gastos')
@@ -149,6 +152,8 @@ export function Gastos() {
   const listos = lista && partes.data && (personas.data || personas.isError) ? { gastos: lista, partes: partes.data } : null
   const nombres = new Map((personas.data ?? []).map((p) => [p.id, primerNombre(p)]))
   const hay = (listos?.gastos.length ?? 0) > 0
+  const delGrupo = listos?.gastos.filter(esDelGrupo) ?? []
+  const filtro = listos && <FiltroGrupo computador={esComputador} gastos={listos.gastos} elegido={grupo} onElegir={elegirGrupo} />
   const contenido =
     (gastos.isError && !lista) || (partes.isError && !partes.data) ? (
       <div className={estilos.fallo}>
@@ -164,9 +169,9 @@ export function Gastos() {
           {tl.reintentar}
         </button>
       </div>
-    ) : !listos ? null : hay ? (
+    ) : !listos ? null : delGrupo.length > 0 ? (
       <ListaGastos
-        gastos={listos.gastos}
+        gastos={delGrupo}
         partes={listos.partes}
         yo={yo.id}
         nombres={nombres}
@@ -178,7 +183,7 @@ export function Gastos() {
     ) : (
       <div className={estilos.vacio}>
         <span className={estilos.tuercaVacia} aria-hidden="true" />
-        <div className={estilos.vacioTexto}>{tl.vacio}</div>
+        <div className={estilos.vacioTexto}>{hay ? t.grupo.vacio : tl.vacio}</div>
       </div>
     )
 
@@ -198,7 +203,10 @@ export function Gastos() {
         </div>
         <div className={estilos.cuerpoPc}>
           <div className={estilos.columnasPc} data-panel={Boolean(panel)}>
-            <div className={estilos.listaPc}>{contenido}</div>
+            <div className={estilos.listaPc}>
+              {filtro}
+              {contenido}
+            </div>
             {/* Con un panel abierto, la columna queda tapada: no se alcanza con el teclado */}
             <aside aria-label={t.pestanas.saldos} className={estilos.ladoPc} inert={Boolean(panel)}>
               <div className={estilos.bloque}>
@@ -273,6 +281,7 @@ export function Gastos() {
                 <TarjetaSaldo computador={false} />
               </div>
             )}
+            {filtro}
             {contenido}
           </>
         ) : (

@@ -1,11 +1,13 @@
 import type { PDFDocument, PDFFont, PDFImage, PDFPage, RGB } from 'pdf-lib'
+import { esFirmaPdf, leerPdfBoleta, lugarEnLaHoja } from '../../datos/boletaPdf.ts'
 import { conMayuscula, diaCorto, diaLargo, rango } from '../../datos/fechas.ts'
 import { urlsDeBoletas, type Gasto } from '../../datos/gastos.ts'
 import { es as textos } from '../../textos.ts'
 
 // El PDF de la rendición va siempre en español (textos, fechas y montos), esté la app en el idioma que esté,
 // porque es lo que se entrega a quien rinde. Armado en el navegador: tu nombre, el viaje y las fechas, una tabla con cada gasto (total y
-// tu parte) y el total; después, la foto de cada boleta en su propia página. pdf-lib se carga recién al descargar.
+// tu parte) y el total; después, cada comprobante: la foto en su propia página o las páginas del PDF. pdf-lib se carga
+// recién al descargar.
 
 export type LineaRendicion = { gasto: Gasto; monto: number }
 
@@ -28,7 +30,7 @@ export async function armarRendicionPdf(nombre: string, lineas: LineaRendicion[]
   // Del más viejo al más nuevo, como se lee una rendición
   const orden = [...lineas].sort((a, b) => a.gasto.fecha.localeCompare(b.gasto.fecha) || a.gasto.creado_en.localeCompare(b.gasto.creado_en))
   const conFoto = orden.filter((l) => l.gasto.boleta)
-  const [{ PDFDocument, StandardFonts, rgb }, fotos] = await Promise.all([import('pdf-lib'), bajarBoletas(conFoto.map((l) => l.gasto.boleta ?? ''))])
+  const [{ PDFDocument, StandardFonts, degrees, rgb }, fotos] = await Promise.all([import('pdf-lib'), bajarBoletas(conFoto.map((l) => l.gasto.boleta ?? ''))])
 
   const color = (hex: number) => rgb(((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255)
   const tinta = color(0x1e242c)
@@ -100,24 +102,41 @@ export async function armarRendicionPdf(nombre: string, lineas: LineaRendicion[]
   escribir(hoja, t.total, columna.gasto, y, { tamano: 11, fuente: negrita })
   escribir(hoja, plata(orden.reduce((suma, l) => suma + l.monto, 0)), columna.parte, y, { tamano: 11, fuente: negrita, derecha: true })
 
-  // ---------- Las boletas, una por página ----------
-  const imagenes = await Promise.all(fotos.map((foto) => incrustar(pdf, foto)))
-  conFoto.forEach((l, i) => {
+  // ---------- Los comprobantes ----------
+  // Una página para cada uno, con el gasto, el día y los montos arriba; "arriba" es hasta dónde llega lo que sigue
+  const otroComprobante = (l: LineaRendicion) => {
     const pagina = pdf.addPage([ANCHO_HOJA, ALTO_HOJA])
-    let arriba = ALTO_HOJA - MARGEN - 14
-    escribir(pagina, tituloDe(l.gasto), MARGEN, arriba, { tamano: 15, fuente: negrita, ancho: ANCHO })
-    arriba -= 19
+    const alto = ALTO_HOJA - MARGEN - 14
+    escribir(pagina, tituloDe(l.gasto), MARGEN, alto, { tamano: 15, fuente: negrita, ancho: ANCHO })
     const montos = t.montos(plata(l.gasto.monto), l.monto === l.gasto.monto ? null : plata(l.monto))
-    escribir(pagina, `${conMayuscula(diaLargo(l.gasto.fecha, 'es'))} de ${l.gasto.fecha.slice(0, 4)} · ${montos}`, MARGEN, arriba, { tono: sec, ancho: ANCHO })
-    arriba -= 18
-    const imagen = imagenes[i]
-    const escala = Math.min(ANCHO / imagen.width, (arriba - PISO) / imagen.height)
-    const ancho = imagen.width * escala
-    const alto = imagen.height * escala
-    const x = MARGEN + (ANCHO - ancho) / 2
-    pagina.drawImage(imagen, { x, y: arriba - alto, width: ancho, height: alto })
-    pagina.drawRectangle({ x, y: arriba - alto, width: ancho, height: alto, borderColor: borde, borderWidth: 0.75 })
-  })
+    escribir(pagina, `${conMayuscula(diaLargo(l.gasto.fecha, 'es'))} de ${l.gasto.fecha.slice(0, 4)} · ${montos}`, MARGEN, alto - 19, { tono: sec, ancho: ANCHO })
+    return { pagina, arriba: alto - 37 }
+  }
+  // Lo más grande que quepa, con un borde fino
+  const sitio = (arriba: number) => ({ x: MARGEN, arriba, ancho: ANCHO, alto: arriba - PISO })
+  const enmarcar = (pagina: PDFPage, { x, y, ancho, alto }: { x: number; y: number; ancho: number; alto: number }) =>
+    pagina.drawRectangle({ x, y, width: ancho, height: alto, borderColor: borde, borderWidth: 0.75 })
+  for (const [i, l] of conFoto.entries()) {
+    const foto = fotos[i]
+    if (esFirmaPdf(new Uint8Array(await foto.slice(0, 5).arrayBuffer()))) {
+      const recibo = await leerPdfBoleta(foto)
+      for (const origen of recibo.getPages()) {
+        // Solo lo que se ve en la página: no pasan enlaces, formularios ni anotaciones
+        const corte = origen.getCropBox()
+        const incrustada = await pdf.embedPage(origen, { left: corte.x, bottom: corte.y, right: corte.x + corte.width, top: corte.y + corte.height })
+        const { pagina, arriba } = otroComprobante(l)
+        const { marco, dibujo } = lugarEnLaHoja({ ancho: incrustada.width, alto: incrustada.height, giro: origen.getRotation().angle }, sitio(arriba))
+        pagina.drawPage(incrustada, { x: dibujo.x, y: dibujo.y, xScale: dibujo.escala, yScale: dibujo.escala, rotate: degrees(dibujo.giro) })
+        enmarcar(pagina, marco)
+      }
+      continue
+    }
+    const imagen = await incrustar(pdf, foto)
+    const { pagina, arriba } = otroComprobante(l)
+    const { marco } = lugarEnLaHoja({ ancho: imagen.width, alto: imagen.height, giro: 0 }, sitio(arriba))
+    pagina.drawImage(imagen, { x: marco.x, y: marco.y, width: marco.ancho, height: marco.alto })
+    enmarcar(pagina, marco)
+  }
 
   // ---------- El pie: quién y qué página ----------
   const paginas = pdf.getPages()

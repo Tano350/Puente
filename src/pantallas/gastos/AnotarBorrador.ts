@@ -46,6 +46,8 @@ export type Borrador = {
   // Al editar un gasto en pesos anotado con el dólar del día: ese dólar, que sigue mientras el gasto sea del mismo día
   // (así cambiar otra cosa no le cambia los montos). "fecha" es la del gasto.
   dolarGuardado: { fecha: string; centavos: number } | null
+  // El grupo (null: ninguno)
+  tema: string | null
 }
 
 export type Errores = { titulo?: string; monto?: string; dolar?: string; personas?: string; partes?: string[]; cuadra?: boolean }
@@ -121,6 +123,7 @@ export function borradorNuevo(yo: string, gente: Persona[]): Borrador {
     exactos: {},
     dolarAMano: null,
     dolarGuardado: null,
+    tema: null,
   }
 }
 
@@ -154,6 +157,7 @@ export function borradorDe(gasto: Gasto, partes: Parte[]): Borrador {
     exactos: division === 'exactos' ? Object.fromEntries(partes.map((p) => [p.persona, enPesos ? cifraPesos(p.pesos ?? 0) : sinMoneda(p.monto)])) : {},
     dolarAMano: enPesos && gasto.dolar_a_mano ? dolar : null,
     dolarGuardado: enPesos && !gasto.dolar_a_mano && dolar !== null ? { fecha: gasto.fecha, centavos: dolar } : null,
+    tema: gasto.tema ?? null,
   }
 }
 
@@ -171,6 +175,7 @@ export function datosGuardados(gasto: Gasto, partes: Parte[]): DatosGasto {
     pesos: dolar !== null ? gasto.pesos : null,
     dolar: dolar !== null ? dolar / 100 : null,
     dolar_a_mano: dolar !== null && Boolean(gasto.dolar_a_mano),
+    tema: gasto.tema ?? null,
   }
 }
 
@@ -243,6 +248,7 @@ export function datosDe(b: Borrador, c: Cuenta): DatosGasto {
     pesos: dolar !== null ? c.pesos : null,
     dolar: dolar !== null ? dolar / 100 : null,
     dolar_a_mano: dolar !== null && b.dolarAMano !== null,
+    tema: b.tema,
   }
 }
 
@@ -258,6 +264,7 @@ export function mismosDatos(a: DatosGasto, b: DatosGasto): boolean {
       d.pesos ?? null,
       d.dolar ?? null,
       d.pesos != null && d.dolar_a_mano,
+      d.tema ?? null,
       [...d.partes].sort((x, y) => x.persona.localeCompare(y.persona)).map((p) => [p.persona, p.monto, p.pesos ?? null]),
     ])
   return clave(a) === clave(b)

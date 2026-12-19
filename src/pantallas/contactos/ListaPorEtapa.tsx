@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Icono } from '../../componentes/Icono.tsx'
 import { ETAPAS, seAgenda, type Contacto, type Etapa } from '../../datos/contactos.ts'
 import { useTextos } from '../../textos.ts'
@@ -13,14 +13,17 @@ type Props = {
   mios: boolean
   responsable: (contacto: Contacto) => Responsable
   puedeMover: (contacto: Contacto) => boolean
+  // En «Seguimiento», lo que viene con cada uno
+  detalle?: (contacto: Contacto) => ReactNode
   onAbrir: (contacto: Contacto) => void
   onMover: (contacto: Contacto, etapa: Etapa) => void
   onNoPuede: (contacto: Contacto) => void
 }
 
-// Celular: los contactos por estado, colgando de la línea de tuercas; los descartados van al final, plegados.
+// Celular (y «Seguimiento» en el computador): los contactos por estado, colgando de la línea de tuercas; los
+// descartados van al final, plegados.
 // Quien puede cambiar un contacto lo mantiene apretado y lo lleva a otro estado (los descartados solo se abren).
-export function ListaPorEtapa({ contactos, mios, responsable, puedeMover, onAbrir, onMover, onNoPuede }: Props) {
+export function ListaPorEtapa({ contactos, mios, responsable, puedeMover, detalle, onAbrir, onMover, onNoPuede }: Props) {
   const textos = useTextos()
   const t = textos.contactos
   const [verDescartados, setVerDescartados] = useState(false)
@@ -39,7 +42,7 @@ export function ListaPorEtapa({ contactos, mios, responsable, puedeMover, onAbri
       if (!seAgenda(c.etapa, etapa)) festejar(el)
     },
     claseFantasma: estilos.fantasma,
-    desplazable: () => lista.current?.closest('main'),
+    desplazable: () => lista.current?.closest<HTMLElement>('[data-desplaza], main'),
   })
   const grupos = ETAPAS.map((etapa) => ({ etapa, lista: contactos.filter((c) => c.etapa === etapa) })).filter((g) => g.lista.length > 0)
   const descartados = contactos.filter((c) => c.etapa === 'descartado')
@@ -93,7 +96,7 @@ export function ListaPorEtapa({ contactos, mios, responsable, puedeMover, onAbri
                   <span className={estilos.riel} aria-hidden="true">
                     {!ultima && <span className={estilos.tramo} />}
                   </span>
-                  <span className={estilos.contenido} data-fantasma="">
+                  <span className={estilos.contenido} data-fantasma="" data-detalle={detalle !== undefined || undefined}>
                     <span className={estilos.quien}>
                       {nombre(c)}
                       {c.organizacion && <span className={estilos.org}>{c.organizacion}</span>}
@@ -103,6 +106,7 @@ export function ListaPorEtapa({ contactos, mios, responsable, puedeMover, onAbri
                         {r.texto}
                       </span>
                     )}
+                    {detalle && <span className={estilos.detalle}>{detalle(c)}</span>}
                   </span>
                 </button>
               )

@@ -38,6 +38,19 @@
   object-position: top;
 }
 
+/* De un PDF no hay foto que mostrar: el papelito lo dice */
+.miniatura[data-pdf='true'] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-image: none;
+  color: var(--cinta-texto);
+  font-family: var(--letra-titulo);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+}
+
 .verTexto {
   flex: 1;
   min-width: 0;
@@ -106,6 +119,10 @@
     background-image: repeating-linear-gradient(to bottom, transparent 0 5px, #9c9378 5px 6px);
     background-size: 20px 28px;
     background-position: 5px 6px;
+  }
+
+  .miniatura[data-pdf='true'] {
+    font-size: 13px;
   }
 
   .verTexto {
@@ -188,6 +205,20 @@
   border-radius: 4px;
   object-fit: contain;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+
+.visorDescargar {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 18px;
+  border: 2px solid #edf0f3;
+  border-radius: 6px;
+  color: #edf0f3;
+  font-size: 16px;
+  font-weight: 500;
+  text-decoration: none;
 }
 
 .visorFallo {

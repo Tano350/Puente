@@ -1,0 +1,5 @@
+/* La ficha «Grupo», sobre la lista de gastos y sobre la rendición */
+.filtro {
+  display: flex;
+  margin: 16px 0 12px;
+}

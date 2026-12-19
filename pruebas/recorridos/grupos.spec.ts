@@ -156,12 +156,29 @@ test.describe('Grupos: en Tareas', () => {
   test('las fichas van Todas, Mías y un grupo por cada uno con tareas, los tuyos primero', async ({ page }) => {
     await abrir(page, TAREAS)
     const botones = fichas(page).getByRole('button')
-    await expect(botones).toHaveText([tt.lista.todas, tt.lista.mias, 'Casa Palo Alto', 'Los Ángeles'])
+    await expect(botones).toHaveText([tt.lista.todas, tt.lista.mias, 'Casa Palo Alto', 'Los Ángeles', tt.lista.porGrupo])
     // Una sola elegida
     await expect(botones.nth(0)).toHaveAttribute('aria-pressed', 'true')
     await botones.nth(2).click()
     await expect(botones.nth(2)).toHaveAttribute('aria-pressed', 'true')
     await expect(fichas(page).getByRole('button', { pressed: true })).toHaveCount(1)
+  })
+
+  test('«Por grupo» muestra también grupos vacíos y conserva el filtro al recargar', async ({ page }) => {
+    await abrir(page, TAREAS)
+    await fichas(page).getByRole('button', { name: tt.lista.porGrupo, exact: true }).click()
+    const resumen = page.getByRole('region', { name: tt.lista.porGrupo, exact: true })
+    await expect(resumen.getByRole('link', { name: tt.lista.gestionarGrupos })).toBeVisible()
+    const hardware = resumen.getByRole('button', { name: /Hardware/ })
+    await expect(hardware).toContainText(tt.lista.cuentaGrupo(0, 0))
+    await hardware.click()
+    await expect(page).toHaveURL(/ver=grupo&grupo=hardware$/)
+    await expect(page.getByText(tt.lista.sinGrupo('Hardware'), { exact: true })).toBeVisible()
+    await page.reload()
+    await expect(fichas(page).getByRole('button', { name: 'Hardware', pressed: true })).toBeVisible()
+    await nuevaTarea(page).click()
+    await expect(filaGrupo(page)).toContainText('Hardware')
+    await expect(page.getByRole('switch', { name: tt.nueva.personal })).toHaveCount(0)
   })
 
   test('la ficha «Casa Palo Alto» muestra solo sus 3 tareas, sin el nombre del grupo en la línea', async ({ page }) => {
@@ -214,6 +231,16 @@ test.describe('Grupos: en Tareas', () => {
     await page.getByRole('dialog', { name: tt.nueva.grupo }).getByRole('radio', { name: tt.nueva.sinGrupo }).click()
     await expect(filaGrupo(page)).toContainText(es.elegir)
     await expect(page.getByRole('switch', { name: tt.nueva.personal })).toBeVisible()
+  })
+
+  test('cambiar de grupo una tarea existente no cambia sus responsables', async ({ page }) => {
+    await abrir(page, '/tareas/aseo?maqueta=lista&hoy=2027-01-12')
+    await tareaAbierta(page, 'Comprar cosas de aseo').getByRole('button', { name: tt.detalle.editar, exact: true }).click()
+    await expect(filaPara(page)).toContainText('Tú y Martina')
+    await filaGrupo(page).click()
+    await page.getByRole('dialog', { name: tt.nueva.grupo }).getByRole('radio', { name: 'Los Ángeles' }).click()
+    await expect(filaGrupo(page)).toContainText('Los Ángeles')
+    await expect(filaPara(page)).toContainText('Tú y Martina')
   })
 
   test('la tarea abierta muestra su grupo y no repite lo que ya dice la pantalla', async ({ page }) => {
@@ -271,7 +298,7 @@ test.describe('Grupos en inglés', () => {
     // Tasks: fichas y línea de cada tarea
     await irA(page, en.secciones.tareas, en.navegacion)
     const botones = page.getByRole('group', { name: en.tareas.lista.queVer }).getByRole('button')
-    await expect(botones).toHaveText([en.tareas.lista.todas, en.tareas.lista.mias, 'Casa Palo Alto', 'Los Ángeles'])
+    await expect(botones).toHaveText([en.tareas.lista.todas, en.tareas.lista.mias, 'Casa Palo Alto', 'Los Ángeles', en.tareas.lista.porGrupo])
     await botones.nth(2).click()
     await expect(page.getByRole('checkbox', { name: 'Comprar cosas de aseo', exact: true })).toBeVisible()
   })

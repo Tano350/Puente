@@ -162,7 +162,7 @@ export function aGoogle(e: Evento): CuerpoGoogle {
 export function ratosOcupados(lista: EventoGoogle[], marcados: Set<string> = new Set()): RatoGoogle[] {
   const ratos = new Map<string, RatoGoogle>()
   for (const g of lista) {
-    if (marca(g) !== undefined || !activo(g) || g.transparency === 'transparent') continue
+    if (marca(g) !== undefined || g.extendedProperties?.private?.puentePersonal || !activo(g) || g.transparency === 'transparent') continue
     const [inicio, fin] = g.start?.dateTime && g.end?.dateTime ? [g.start.dateTime, g.end.dateTime]
       : g.start?.date && g.end?.date ? [medianoche(g.start.date), medianoche(g.end.date)]
       : []

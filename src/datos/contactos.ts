@@ -61,7 +61,7 @@ export async function agregarContacto(nuevo: TablesInsert<'contactos'>, primeraN
   // Solo en desarrollo, con ?maqueta: se hace lo mismo que haría la base
   if (import.meta.env.DEV && modoMaqueta) {
     const yo = personaDeMaqueta().id
-    creado = { id: `nuevo-${Date.now()}`, organizacion: null, canal: null, dato: null, personal: false, ...nuevo, etapa: 'por_contactar', etapa_en: ahora(), creado_por: yo, creado_en: ahora(), asignado_por: nuevo.responsable !== yo ? yo : null }
+    creado = { id: `nuevo-${Date.now()}`, organizacion: null, canal: null, dato: null, personal: false, siguiente_paso: null, siguiente_fecha: null, ...nuevo, etapa: 'por_contactar', etapa_en: ahora(), creado_por: yo, creado_en: ahora(), asignado_por: nuevo.responsable !== yo ? yo : null }
     cambiarContactosDeMaqueta((lista) => [...lista, creado])
   } else {
     const { data, error } = await supabase.from('contactos').insert(nuevo).select('*').single()

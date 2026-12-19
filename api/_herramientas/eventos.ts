@@ -110,9 +110,9 @@ async function nombres(ctx: Contexto, asistentes: Asistente[]) {
 export const eventos: Herramienta[] = [
   herramienta({
     nombre: 'ver_agenda',
-    titulo: 'Ver la agenda',
+    titulo: 'Ver el calendario',
     descripcion:
-      'La Agenda: los eventos no cancelados de un rango de días (por omisión, desde hoy y 4 semanas) con tipo, horas, lugar, notas, quién organiza, modo (para_todos, con_cupo con sus cupos, o cerrado: solo van los que suma quien organiza), quiénes van y quiénes esperan en la lista de espera (en orden), cómo estás tú (va, en_espera o no), el contacto o el grupo si tiene y las notas de reunión. También tus ratos ocupados del rango (con privado) y los ratos ocupados de los demás en ese rango, con su nombre, las horas y el título o «Ocupado» si es privado o si esa persona aún no toca «Entendido» en el aviso de la Agenda de la app; de lo de Google Calendar de nadie sale nada. Los ratos de los demás cubren como mucho 45 días desde el primero (si pides más, lo dice en ratos_de_los_demas_hasta). Aquí salen los id de los eventos y de los ratos ocupados para las demás herramientas. Las horas están en California (o en Chile, con zona).',
+      'El Calendario: los eventos no cancelados de un rango de días (por omisión, desde hoy y 4 semanas) con tipo, horas, lugar, notas, quién organiza, modo (para_todos, con_cupo con sus cupos, o cerrado: solo van los que suma quien organiza), quiénes van y quiénes esperan en la lista de espera (en orden), cómo estás tú (va, en_espera o no), el contacto o el grupo si tiene y las notas de reunión. También tus ratos ocupados del rango (con privado) y los ratos ocupados de los demás en ese rango, con su nombre, las horas y el título o «Ocupado» si es privado o si esa persona aún no toca «Entendido» en el aviso del Calendario de la app; de lo de Google Calendar de nadie sale nada. Los ratos de los demás cubren como mucho 45 días desde el primero (si pides más, lo dice en ratos_de_los_demas_hasta). Aquí salen los id de los eventos y de los ratos ocupados para las demás herramientas. Las horas están en California (o en Chile, con zona).',
     tipo: 'leer',
     entrada: {
       desde: z.string().optional().describe('Primer día, AAAA-MM-DD (por omisión, hoy)'),
@@ -248,7 +248,7 @@ export const eventos: Herramienta[] = [
     nombre: 'crear_evento',
     titulo: 'Crear un evento',
     descripcion:
-      'Crea un evento en la Agenda; tú lo organizas y vas. A los demás les llega un aviso de evento nuevo. Horas como "2027-01-12 18:30" en California (o en Chile, con zona). Modos: para_todos (sin cupo, cada uno confirma), con_cupo (por orden de llegada, con lista de espera; pide cupos de 1 a 14) o cerrado (solo van los que sumas tú). grupo (id de ver_grupos) hace que el evento sea primero solo para los de ese grupo, hasta que lo abras a todos; no va con cerrado. sumar son ids de personas (de ver_personas) a quienes sumar de una vez, y les llega un aviso. contacto (id de ver_contactos) la deja como la reunión con ese contacto, como «Agendar reunión» en la app: por omisión es tipo reunion y con_cupo de 4, y el contacto pasa a «reunion_agendada» si estaba antes y lo creaste o te toca. Devuelve el id del evento.',
+      'Crea un evento en el Calendario; tú lo organizas y vas. A los demás les llega un aviso de evento nuevo. Horas como "2027-01-12 18:30" en California (o en Chile, con zona). Modos: para_todos (sin cupo, cada uno confirma), con_cupo (por orden de llegada, con lista de espera; pide cupos de 1 a 14) o cerrado (solo van los que sumas tú). grupo (id de ver_grupos) hace que el evento sea primero solo para los de ese grupo, hasta que lo abras a todos; no va con cerrado. sumar son ids de personas (de ver_personas) a quienes sumar de una vez, y les llega un aviso. contacto (id de ver_contactos) la deja como la reunión con ese contacto, como «Agendar reunión» en la app: por omisión es tipo reunion y con_cupo de 4, y el contacto pasa a «reunion_agendada» si estaba antes y lo creaste o te toca. Devuelve el id del evento.',
     tipo: 'cambiar',
     entrada: {
       titulo: z.string().max(200).describe('Nombre del evento'),
@@ -431,7 +431,7 @@ export const eventos: Herramienta[] = [
     nombre: 'cancelar_evento',
     titulo: 'Cancelar un evento',
     descripcion:
-      'Cancela un evento que organizas y que todavía no termina: desaparece de la Agenda y a los que iban les llega un aviso. Si salió de un contacto, el contacto vuelve a «Respondió». El id sale de ver_agenda.',
+      'Cancela un evento que organizas y que todavía no termina: desaparece del Calendario y a los que iban les llega un aviso. Si salió de un contacto, el contacto vuelve a «Respondió». El id sale de ver_agenda.',
     tipo: 'borrar',
     entrada: { evento: EVENTO },
     correr: async (args, ctx) => {
@@ -480,7 +480,7 @@ export const eventos: Herramienta[] = [
     nombre: 'crear_rato_ocupado',
     titulo: 'Marcar un rato ocupado',
     descripcion:
-      'Anota un rato en que no estás libre (algo tuyo, fuera de los eventos). El grupo ve el título, salvo que sea privado: entonces ve «Ocupado». Mientras la persona no toque «Entendido» en el aviso de la Agenda de la app, el grupo ve todo lo suyo como «Ocupado». Horas como "2027-01-12 18:30" en California (o en Chile, con zona). Devuelve el id, para cambiarlo con marcar_rato_privado o borrarlo con borrar_rato_ocupado.',
+      'Anota un rato en que no estás libre (algo tuyo, fuera de los eventos). El grupo ve el título, salvo que sea privado: entonces ve «Ocupado». Mientras la persona no toque «Entendido» en el aviso del Calendario de la app, el grupo ve todo lo suyo como «Ocupado». Horas como "2027-01-12 18:30" en California (o en Chile, con zona). Devuelve el id, para cambiarlo con marcar_rato_privado o borrarlo con borrar_rato_ocupado.',
     tipo: 'cambiar',
     entrada: {
       titulo: z.string().max(200).describe('Qué haces en ese rato'),

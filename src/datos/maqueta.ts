@@ -7,6 +7,7 @@ import type { Gasto, Pago, Parte, Rendicion } from './gastos.ts'
 import type { Asignado, Tarea } from './estadoTareas.ts'
 import type { Interesado, Tema } from './intereses.ts'
 import type { FilaAgenda, MiCalendario } from './agendas.ts'
+import type { CalendarioMio, EventoMio, MisCalendarios } from './misCalendarios.ts'
 import { hoyEnCalifornia, momento, sumarDias, VIAJE } from './fechas.ts'
 
 // Solo en desarrollo: personas de ejemplo del lienzo, para revisar pantallas sin entrar con Google.
@@ -103,7 +104,7 @@ let contactos: Contacto[] | null = null
 let notas: Nota[] | null = null
 
 function contacto(id: string, nombre: string, organizacion: string, responsable: string, etapa: Contacto['etapa'], etapaEn: string, canal: Contacto['canal'], dato: string, extra: Partial<Contacto> = {}): Contacto {
-  return { id, nombre, organizacion, responsable, etapa, etapa_en: `${etapaEn}T15:00:00Z`, canal, dato, personal: false, asignado_por: null, creado_por: responsable, creado_en: '2026-11-10T15:00:00Z', ...extra }
+  return { id, nombre, organizacion, responsable, etapa, etapa_en: `${etapaEn}T15:00:00Z`, canal, dato, personal: false, siguiente_paso: null, siguiente_fecha: null, asignado_por: null, creado_por: responsable, creado_en: '2026-11-10T15:00:00Z', ...extra }
 }
 
 export function contactosDeMaqueta(): Contacto[] {
@@ -111,18 +112,18 @@ export function contactosDeMaqueta(): Contacto[] {
     contacto('camila', 'Camila Reyes', 'Stripe', 'tomas.fuenzalida', 'por_contactar', '2027-01-10', 'correo', 'camila.reyes@example.com', { creado_por: 'diego.larrain', asignado_por: 'diego.larrain' }),
     contacto('emily', 'Emily Davis', 'Lightspeed', 'paula.torres', 'por_contactar', '2027-01-09', 'linkedin', 'linkedin.com/in/emily-davis'),
     contacto('kevin', 'Kevin Park', 'StartX', 'sofia.mendez', 'por_contactar', '2027-01-06', 'correo', 'kevin.park@example.com'),
-    contacto('matias', 'Matías Lagos', 'NVIDIA', 'josefa.contreras', 'por_contactar', '2027-01-11', 'linkedin', 'linkedin.com/in/matias-lagos', { creado_por: 'diego.larrain', asignado_por: 'diego.larrain' }),
+    contacto('matias', 'Matías Lagos', 'NVIDIA', 'josefa.contreras', 'por_contactar', '2027-01-11', 'linkedin', 'linkedin.com/in/matias-lagos', { creado_por: 'diego.larrain', asignado_por: 'diego.larrain', siguiente_paso: 'Pedirle a Diego que nos presente' }),
     contacto('david', 'David Levin', 'Airbnb', 'diego.larrain', 'contactado', '2026-12-01', 'linkedin', 'linkedin.com/in/david-levin'),
     contacto('nicolas', 'Nicolás Vidal', 'Google', 'catalina.perez', 'contactado', '2026-12-05', 'telefono', '+1 650 555 0142'),
     contacto('rodrigo', 'Rodrigo Pérez', 'NotCo', 'josefa.contreras', 'contactado', '2026-11-28', 'correo', 'rodrigo.perez@example.com', { personal: true }),
     contacto('sarah', 'Sarah Kim', 'Y Combinator', 'joaquin.soto', 'contactado', '2026-12-09', 'linkedin', 'linkedin.com/in/sarah-kim'),
-    contacto('felipe', 'Felipe Araya', 'Cornershop by Uber', 'josefa.contreras', 'respondio', '2026-12-10', 'correo', 'felipe.araya@example.com'),
-    contacto('valentina', 'Valentina Ortiz', 'Platanus', 'catalina.perez', 'respondio', '2026-11-20', 'telefono', '+56 9 5555 0199'),
+    contacto('felipe', 'Felipe Araya', 'Cornershop by Uber', 'josefa.contreras', 'respondio', '2026-12-10', 'correo', 'felipe.araya@example.com', { siguiente_paso: 'Proponerle dos horarios para juntarnos', siguiente_fecha: '2027-01-11' }),
+    contacto('valentina', 'Valentina Ortiz', 'Platanus', 'catalina.perez', 'respondio', '2026-11-20', 'telefono', '+56 9 5555 0199', { siguiente_paso: 'Mandarle la presentación del equipo', siguiente_fecha: '2027-01-15' }),
     contacto('ana', 'Ana Rojas', 'Stripe', 'josefa.contreras', 'reunion_agendada', '2026-12-04', 'linkedin', 'linkedin.com/in/ana-rojas'),
     contacto('andrea', 'Andrea Fuentes', 'Figma', 'josefa.contreras', 'reunion_agendada', '2027-01-08', 'correo', 'andrea.fuentes@example.com'),
     contacto('priya', 'Priya Raman', 'Sequoia Capital', 'diego.larrain', 'reunion_agendada', '2027-01-05', 'correo', 'priya.raman@example.com'),
     contacto('javier', 'Javier Muñoz', 'Apple', 'martina.vidal', 'reunion_hecha', '2027-01-08', 'correo', 'javier.munoz@example.com'),
-    contacto('laura', 'Laura Chen', 'Plug and Play', 'josefa.contreras', 'reunion_hecha', '2027-01-12', 'correo', 'laura.chen@example.com'),
+    contacto('laura', 'Laura Chen', 'Plug and Play', 'josefa.contreras', 'reunion_hecha', '2027-01-12', 'correo', 'laura.chen@example.com', { siguiente_paso: 'Darle las gracias y pedirle el contacto de su socio', siguiente_fecha: '2027-01-20' }),
     contacto('daniela', 'Daniela Soto', 'Meta', 'andres.cifuentes', 'descartado', '2026-12-04', 'linkedin', 'linkedin.com/in/daniela-soto'),
   ]
   return contactos
@@ -281,6 +282,25 @@ export function elegirCalendarioDeMaqueta(googleId: string) {
   cambiarCalendariosDeMaqueta((lista) => lista.map((c) => (c.google_id === googleId ? { ...c, persona: YO } : c.persona === YO ? { ...c, persona: null } : c)))
 }
 
+// «Mis calendarios»: una cuenta de Google de ejemplo, que parte sin conectar
+let misCalendarios: MisCalendarios = { disponible: true, conectado: false, elegidos: [], puedeCopiar: false, copiarEn: null }
+export const misCalendariosDeMaqueta = () => misCalendarios
+export const cambiarMisCalendariosDeMaqueta = (cambios: Partial<MisCalendarios>) => void (misCalendarios = { ...misCalendarios, ...cambios })
+export const calendariosMiosDeMaqueta: CalendarioMio[] = [
+  { id: 'personal', titulo: 'Personal', recibeCopias: true },
+  { id: 'viaje', titulo: 'Viaje', recibeCopias: false },
+]
+export function eventosMiosDeMaqueta(): EventoMio[] {
+  const deCada: Record<string, EventoMio[]> = {
+    personal: [
+      { id: 'casa', title: 'Llamada con la casa', start: momento('2027-01-12', '12:15'), end: momento('2027-01-12', '12:45') },
+      { id: 'estudio', title: 'Estudiar', start: momento('2027-01-14', '17:30'), end: momento('2027-01-14', '18:30') },
+    ],
+    viaje: [{ id: 'auto', title: 'Arriendo del auto', start: '2027-01-12', end: '2027-01-14' }],
+  }
+  return misCalendarios.elegidos.flatMap((id) => deCada[id] ?? [])
+}
+
 // Lo de tu Google Calendar: el título que tiene en Google, si allá es privado y lo marcado «Privado» en Puente
 type DeGoogle = { evento: string; serie: string | null; inicio: string; fin: string; enGoogle: string; privadoEnGoogle: boolean; marca: boolean | null }
 // Lo de los demás, ya leído: de su Google Calendar o sus ratos, y si es privado
@@ -371,21 +391,21 @@ export function gastosDeMaqueta(): DatosGastos {
   // Partes iguales: los centavos que sobran van a los primeros
   const igual = (monto: number, quienes: string[]): [string, number][] =>
     quienes.map((persona, i) => [persona, Math.floor(monto / quienes.length) + (i < monto % quienes.length ? 1 : 0)])
-  const ejemplos: [id: string, fecha: string, titulo: string, categoria: string, monto: number, pago: string, division: string, partes: [string, number][], boleta?: string][] = [
+  const ejemplos: [id: string, fecha: string, titulo: string, categoria: string, monto: number, pago: string, division: string, partes: [string, number][], boleta?: string | null, tema?: string][] = [
     ['uber', '2027-01-12', 'Uber al Plug and Play', 'auto', 3840, YO, 'iguales', igual(3840, [YO, CATALINA, DIEGO, MARTINA])],
     ['cafe-laura', '2027-01-12', 'Café con Laura Chen', 'cafe', 1450, YO, 'solo', [[YO, 1450]]],
     ['cena', '2027-01-11', 'Cena en Palo Alto', 'comida', 31200, MARTINA, 'exactos', [[YO, 4100], [CATALINA, 3500], [DIEGO, 4400], [IGNACIO, 3800], [JOAQUIN, 3600], [MARTINA, 4000], [PAULA, 3000], [SOFIA, 4800]]],
-    ['super', '2027-01-11', 'Supermercado', 'super', 12680, DIEGO, 'iguales', igual(12680, [DIEGO, CATALINA, YO, MARTINA, PAULA, SOFIA]), 'super/boleta.jpg'],
+    ['super', '2027-01-11', 'Supermercado', 'super', 12680, DIEGO, 'iguales', igual(12680, [DIEGO, CATALINA, YO, MARTINA, PAULA, SOFIA]), 'super/boleta.jpg', 'casa'],
     ['museo', '2027-01-11', 'Entradas al Computer History Museum', 'entrada', 9000, JOAQUIN, 'iguales', igual(9000, [JOAQUIN, IGNACIO, VICENTE, ANDRES, BENJAMIN, FLORENCIA])],
     ['caltrain', '2027-01-10', 'Caltrain a San Francisco', 'tren', 2800, CATALINA, 'iguales', igual(2800, [YO, CATALINA, DIEGO, MARTINA])],
     ['bicis', '2027-01-10', 'Arriendo de bicicletas', 'bici', 4500, YO, 'iguales', igual(4500, [YO, MARTINA, SOFIA])],
-    ['airbnb', '2027-01-05', 'Airbnb de la primera semana', 'alojamiento', 7367 * todos.length, DIEGO, 'iguales', igual(7367 * todos.length, todos)],
+    ['airbnb', '2027-01-05', 'Airbnb de la primera semana', 'alojamiento', 7367 * todos.length, DIEGO, 'iguales', igual(7367 * todos.length, todos), null, 'casa'],
   ]
   cuentas = {
     // Dentro de un día, el primero de la lista es el último anotado
-    gastos: ejemplos.map(([id, fecha, titulo, categoria, monto, pago, division, , boleta], i) => {
+    gastos: ejemplos.map(([id, fecha, titulo, categoria, monto, pago, division, , boleta, tema], i) => {
       const cuando = `${fecha}T${String(23 - i).padStart(2, '0')}:00:00Z`
-      return { id, titulo, categoria, monto, fecha, pagado_por: pago, division, boleta: boleta ?? null, boleta_por: boleta ? pago : null, creado_por: pago, creado_en: cuando, cambiado_en: cuando, borrado_en: null, pesos: null, dolar: null, dolar_a_mano: false }
+      return { id, titulo, categoria, monto, fecha, pagado_por: pago, division, boleta: boleta ?? null, boleta_por: boleta ? pago : null, creado_por: pago, creado_en: cuando, cambiado_en: cuando, borrado_en: null, pesos: null, dolar: null, dolar_a_mano: false, tema: tema ?? null }
     }),
     partes: ejemplos.flatMap(([gasto, , , , , , , partes]) => partes.map(([persona, monto]) => ({ gasto, persona, monto, pesos: null }))),
     pagos: [],

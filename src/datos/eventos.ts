@@ -247,7 +247,7 @@ export async function cambiarEvento(id: string, cambios: TablesUpdate<'eventos'>
     cambiado = data
   }
   // Cambiar el modo o los cupos mueve la lista de espera; cancelar o deshacer mueve el contacto de la reunión
-  await recargar('eventos', 'asistentes', ...('cancelado_en' in cambios ? ['contactos'] : []))
+  await recargar('eventos', 'asistentes', ...('cancelado_en' in cambios ? ['contactos'] : []), 'eventos-mapa')
   return cambiado
 }
 

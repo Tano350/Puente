@@ -487,3 +487,17 @@ test('Después de una vuelta, la siguiente no escribe nada (ni en Google ni en P
   const despues = aplicar(inicial, primera)
   assert.deepEqual(cruzar(despues), [])
 })
+
+test('una copia privada del respaldo personal no alimenta el calendario compartido', () => {
+  const original = aGoogle(evento())
+  const respaldo: EventoGoogle = {
+    id: 'puenteprivate1',
+    status: 'confirmed',
+    summary: original.summary,
+    start: original.start,
+    end: original.end,
+    extendedProperties: { private: { puentePersonal: 'privada' } },
+  }
+  assert.deepEqual(ratosOcupados([respaldo]), [])
+  assert.deepEqual(cruzar(entrada({ listas: leidos({ 'cal-vicente': [respaldo] }) })), [])
+})

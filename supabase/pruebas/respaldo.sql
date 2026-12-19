@@ -86,7 +86,7 @@ begin
   if n <> esperadas then raise exception 'Hay % copias de hoy (esperaba %)', n, esperadas; end if;
   -- Lo que no vale la pena copiar no se copia
   select count(*) into n from respaldo.copias c
-   where c.tabla in ('suscripciones', 'ocupados_google', 'avisos', 'sincronizacion');
+   where c.tabla in ('suscripciones', 'ocupados_google', 'avisos', 'sincronizacion', 'google_personal_connections', 'google_personal_exports');
   if n <> 0 then raise exception 'Se copiaron tablas que no se deben copiar'; end if;
   -- La copia trae los datos de la prueba
   if not exists (

@@ -2,7 +2,7 @@ import { useState, type CSSProperties } from 'react'
 import type { Evento, Ocupado } from '../../datos/eventos.ts'
 import { CHILE, conMayuscula, diaLargo, hora, momento } from '../../datos/fechas.ts'
 import { useTextos } from '../../textos.ts'
-import { acomodar, horasDe, lugarYCiudad, type Pieza } from './AgendaDatos.ts'
+import { acomodar, esDeTodoElDia, horasDe, lugarYCiudad, type Pieza } from './AgendaDatos.ts'
 import { AgendaRato } from './AgendaRato.tsx'
 import estilos from './AgendaSemana.module.css'
 
@@ -27,7 +27,10 @@ export function AgendaSemana({ dias, piezas, computador, chile, hoy, ahora, solo
   const [rato, setRato] = useState<Ocupado | null>(null)
   // Px por hora: en el celular la semana entera cabe en la pantalla
   const alto = computador ? 42 : 30
-  const [primera, ultima] = horasDe(dias.flatMap((d) => piezas.get(d) ?? []))
+  // Lo de todo el día va en una fila aparte, bajo los días
+  const deTodoElDia = (d: string) => (piezas.get(d) ?? []).filter(esDeTodoElDia)
+  const conHora = (d: string) => (piezas.get(d) ?? []).filter((p) => !esDeTodoElDia(p))
+  const [primera, ultima] = horasDe(dias.flatMap(conHora))
   const horas = Array.from({ length: ultima - primera }, (_, i) => primera + i)
   const [ahoraH, ahoraM] = hora(ahora).split(':').map(Number)
   const ahoraMin = ahoraH * 60 + ahoraM
@@ -119,6 +122,20 @@ export function AgendaSemana({ dias, piezas, computador, chile, hoy, ahora, solo
             </button>
           )
         })}
+        {dias.some((d) => deTodoElDia(d).length > 0) && (
+          <>
+            <span className={estilos.todoElDia}>{computador && tv.todoElDia}</span>
+            {dias.map((dia) => (
+              <div key={`todo ${dia}`} className={estilos.todoElDia} data-hoy={dia === hoy}>
+                {deTodoElDia(dia).map((p) => (
+                  <span key={p.id} role="img" className={estilos.entero} aria-label={`${p.titulo}, ${tv.todoElDia}`} data-pasada={p.pasada}>
+                    {computador && p.titulo}
+                  </span>
+                ))}
+              </div>
+            ))}
+          </>
+        )}
         <div className={estilos.horas} aria-hidden="true" style={{ height: horas.length * alto }}>
           {horas
             .filter((h) => computador || (h - primera) % 2 === 0)
@@ -131,7 +148,7 @@ export function AgendaSemana({ dias, piezas, computador, chile, hoy, ahora, solo
         </div>
         {dias.map((dia) => (
           <div key={dia} className={estilos.columna} data-hoy={dia === hoy}>
-            {acomodar(piezas.get(dia) ?? []).map(({ pieza, columna, columnas }) => bloque(pieza, columna, columnas))}
+            {acomodar(conHora(dia)).map(({ pieza, columna, columnas }) => bloque(pieza, columna, columnas))}
             {dia === hoy && ahoraMin >= primera * 60 && ahoraMin <= ultima * 60 && <span aria-hidden="true" className={estilos.ahora} style={{ top: y(ahoraMin) }} />}
           </div>
         ))}
@@ -152,7 +169,7 @@ export function AgendaSemana({ dias, piezas, computador, chile, hoy, ahora, solo
           {tv.ocupado}
         </span>
       </div>
-      <AgendaRato rato={rato} computador={computador} onCerrar={() => setRato(null)} />
+      <AgendaRato rato={rato && dias.some((d) => (piezas.get(d) ?? []).some((p) => p.id === rato.id)) ? rato : null} computador={computador} onCerrar={() => setRato(null)} />
     </>
   )
 }

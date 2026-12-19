@@ -130,11 +130,11 @@ function Formulario({ computador, tarea, grupoInicial, onCerrar, onListo, yo }: 
     }
   }
 
-  // Elegir un grupo pone en «Para quién» a quienes están en él (se puede cambiar después)
+  // En una nueva, sugerir integrantes; en una existente mover el grupo no reasigna la tarea.
   const elegirGrupo = (grupo: string | null) => {
     setTema(grupo)
     setEligiendoGrupo(false)
-    if (grupo === null) return
+    if (tarea || grupo === null) return
     const gente = delGrupo(grupo)
     if (gente.length > 0) setElegidas(gente)
   }

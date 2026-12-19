@@ -32,6 +32,69 @@ test.describe('Contactos', () => {
     await expect(fila(page, 'Kevin Park')).toBeVisible()
   })
 
+  test('seguimiento: en cada contacto, el próximo paso y la próxima reunión; lo que vence antes, primero', async ({ page }) => {
+    await abrir(page, CONTACTOS)
+    await expect(fila(page, 'Felipe Araya')).not.toContainText('Proponerle dos horarios')
+    const seguimiento = page.getByRole('button', { name: c.lista.seguimiento, exact: true })
+    await seguimiento.click()
+    await expect(seguimiento).toHaveAttribute('aria-pressed', 'true')
+    await expect(fila(page, 'Felipe Araya')).toContainText('Proponerle dos horarios para juntarnos')
+    await expect(fila(page, 'Felipe Araya')).toContainText(es.tareas.comun.vencio('lunes 11'))
+    await expect(fila(page, 'Valentina Ortiz')).toContainText(es.tareas.comun.paraEl('viernes 15'))
+    await expect(fila(page, 'Ana Rojas')).toContainText(c.lista.reunion(null, '16:00'))
+    // Una reunión que ya pasó no es lo que viene
+    await expect(fila(page, 'Laura Chen')).not.toContainText(/Reunión/)
+    const hechas = estado(page, c.etapas.reunion_hecha).getByRole('button', { name: /Laura Chen|Javier Muñoz/ })
+    await expect(hechas.first()).toContainText('Laura Chen')
+    await seguimiento.click()
+    await expect(fila(page, 'Felipe Araya')).not.toContainText('Proponerle dos horarios')
+  })
+
+  test('próximo paso: agregarlo con su día, cambiarlo, quitarlo y deshacer', async ({ page }) => {
+    await abrir(page, CONTACTOS)
+    await page.getByRole('button', { name: c.lista.seguimiento, exact: true }).click()
+    await fila(page, 'Ana Rojas').click()
+    const pp = c.proximoPaso
+    const paso = detalle(page).getByRole('region', { name: pp.titulo })
+    await paso.getByRole('button', { name: pp.agregarPaso }).click()
+    // Sin escribir el paso no se guarda, aunque tenga día
+    await paso.getByLabel(pp.paraCuando).fill('2027-01-11')
+    await expect(paso.getByRole('button', { name: es.guardar })).toHaveAttribute('aria-disabled', 'true')
+    await paso.getByRole('textbox', { name: pp.titulo }).fill('Confirmar los nombres en la recepción')
+    await paso.getByRole('button', { name: es.guardar }).click()
+    await expect(paso.getByText('Confirmar los nombres en la recepción')).toBeVisible()
+    await expect(paso.getByText(es.tareas.comun.vencio('lunes 11'))).toBeVisible()
+    // Cambiar solo el día
+    await paso.getByRole('button', { name: pp.cambiarPaso }).click()
+    await expect(paso.getByRole('textbox', { name: pp.titulo })).toHaveValue('Confirmar los nombres en la recepción')
+    await paso.getByRole('button', { name: pp.quitarFecha }).click()
+    await paso.getByRole('button', { name: es.guardar }).click()
+    await expect(paso.getByText(es.tareas.comun.vencio('lunes 11'))).toHaveCount(0)
+    await expect(paso.getByText('Confirmar los nombres en la recepción')).toBeVisible()
+    // Quitarlo se puede deshacer
+    await paso.getByRole('button', { name: pp.cambiarPaso }).click()
+    await paso.getByRole('button', { name: pp.quitar }).click()
+    await expect(paso.getByRole('button', { name: pp.agregarPaso })).toBeVisible()
+    await page.getByRole('button', { name: es.deshacer }).click()
+    await expect(paso.getByText('Confirmar los nombres en la recepción')).toBeVisible()
+    if (esCelular(page)) await detalle(page).getByRole('button', { name: c.titulo, exact: true }).click()
+    else await detalle(page).getByRole('button', { name: es.cerrar }).click()
+    await expect(fila(page, 'Ana Rojas')).toContainText('Confirmar los nombres en la recepción')
+  })
+
+  test('próximo paso: el de un contacto ajeno se ve, pero no se cambia', async ({ page }) => {
+    await abrir(page, CONTACTOS_MIEMBRO)
+    await fila(page, 'Valentina Ortiz').click()
+    const paso = detalle(page).getByRole('region', { name: c.proximoPaso.titulo })
+    await expect(paso.getByText('Mandarle la presentación del equipo')).toBeVisible()
+    await expect(paso.getByRole('button')).toHaveCount(0)
+    // Y sin paso no hay nada que mostrar
+    await abrir(page, CONTACTOS_MIEMBRO)
+    await fila(page, 'Camila Reyes').click()
+    await expect(detalle(page).getByRole('heading', { name: 'Camila Reyes' })).toBeVisible()
+    await expect(paso).toHaveCount(0)
+  })
+
   test('filtrar por estado y limpiar', async ({ page }) => {
     await abrir(page, CONTACTOS)
     if (esCelular(page)) {

@@ -27,7 +27,7 @@ export const rutas = createBrowserRouter([
         children: [
           { index: true, element: <Navigate to="/hoy" replace /> },
           { path: 'hoy', lazy: () => import('./pantallas/hoy/Hoy.tsx').then((m) => ({ Component: m.Hoy })) },
-          // /agenda, /agenda/nuevo, /agenda/:id y /agenda/:id/editar: una sola ruta, para no perder la vista ni la semana
+          // /agenda, /agenda/nuevo, /agenda/mapa, /agenda/:id y /agenda/:id/editar: una sola ruta, para no perder la vista ni la semana
           { path: 'agenda/:id?/:accion?', lazy: () => import('./pantallas/agenda/Agenda.tsx').then((m) => ({ Component: m.Agenda })) },
           // /contactos, /contactos/nuevo, /contactos/:id y /contactos/:id/editar: una sola ruta, para no perder la búsqueda
           { path: 'contactos/:id?/:accion?', lazy: () => import('./pantallas/contactos/Contactos.tsx').then((m) => ({ Component: m.Contactos })) },

@@ -25,6 +25,14 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Lo de todo el día no tiene hora: va en dos líneas, a la altura de la tuerca */
+.todoElDia {
+  padding-top: 5px;
+  font-size: 14px;
+  line-height: 16px;
+  color: var(--sec);
+}
+
 .horaChile {
   font-size: 13px;
   line-height: 16px;

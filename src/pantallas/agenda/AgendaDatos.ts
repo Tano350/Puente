@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FilaAgenda } from '../../datos/agendas.ts'
 import type { Persona } from '../../datos/consultas.ts'
+import type { BloqueMio } from '../../datos/misCalendarios.ts'
 import { asistentesDe, estaAllaEse, soloParaTema, type Asistente, type Evento, type Ocupado } from '../../datos/eventos.ts'
 import { teTocaElTema, type Interesado } from '../../datos/intereses.ts'
 import { idiomaActual } from '../../datos/idioma.ts'
@@ -25,8 +26,21 @@ type Comun = {
 export type PiezaEvento = Comun & { tipo: 'evento'; evento: Evento; estado: Estado; mio: boolean; proxima: boolean; van: string[]; tema: string | null; teToca: boolean }
 // Un rato ocupado o algo de un Google Calendar. "ocupado" es el rato tuyo (abre su hoja); "propio" dice si es tuyo y
 // lleva el candado, con "ref" (el id para marcarlo privado). Sin título (privado o ajeno sin «Entendido») dice «Ocupado».
-export type PiezaOcupado = Comun & { tipo: 'ocupado'; origen: 'rato' | 'google'; ocupado: Ocupado | null; propio: boolean; ref: string | null; privado: boolean; cambiable: boolean }
+// Lo de «Mis calendarios» (origen "solo_tu") lo ves solo tú: no lleva candado ni se abre, y puede ser de todo el día.
+export type PiezaOcupado = Comun & {
+  tipo: 'ocupado'
+  origen: 'rato' | 'google' | 'solo_tu'
+  ocupado: Ocupado | null
+  propio: boolean
+  ref: string | null
+  privado: boolean
+  cambiable: boolean
+  todoElDia?: boolean
+}
 export type Pieza = PiezaEvento | PiezaOcupado
+
+// Lo de todo el día no tiene hora
+export const esDeTodoElDia = (p: Pieza) => p.tipo === 'ocupado' && p.todoElDia === true
 
 // Minutos desde la medianoche de ese día en California (negativo si es de antes)
 export function minutos(momento: string, dia: string): number {
@@ -98,6 +112,11 @@ export function piezaDeFila(fila: FilaAgenda, propio: boolean, sinTitulo: string
   }
 }
 
+// Algo de «Mis calendarios»
+export function piezaSoloTuya({ id, titulo, inicio, fin, todoElDia }: BloqueMio, sinTitulo: string, ahoraMs: number): PiezaOcupado {
+  return { ...comun(id, titulo ?? sinTitulo, inicio, fin, ahoraMs), tipo: 'ocupado', origen: 'solo_tu', ocupado: null, propio: true, ref: null, privado: true, cambiable: false, todoElDia }
+}
+
 // Lo de alguien en un día, para la vista Personas: los eventos a los que va (con tu estado) y lo ocupado de su agenda.
 // Lo tuyo sale de tus piezas; lo de otro, de sus filas en useAgendas.
 export function piezasDe(persona: string, yo: string, dia: string, piezas: Pieza[], filas: FilaAgenda[], sinTitulo: string, ahoraMs: number): Pieza[] {
@@ -108,10 +127,12 @@ export function piezasDe(persona: string, yo: string, dia: string, piezas: Pieza
   return ordenar([...eventos, ...ocupados])
 }
 
-// Los días que se piden a useAgendas: la semana del día (o el mes entero en la vista Mes), como momentos de California
-export function rangoAgendas(vista: Vista, dia: string): { desde: string; hasta: string } {
+// Los días que se piden a useAgendas y a «Mis calendarios»: la semana del día (o el mes entero en la vista Mes), y lo
+// mismo como momentos de California
+export function rangoAgendas(vista: Vista, dia: string): { primero: string; ultimo: string; desde: string; hasta: string } {
   const dias = vista === 'mes' ? diasDelMes(dia) : semanaDe(dia)
-  return { desde: momento(dias[0], '00:00'), hasta: momento(sumarDias(dias[dias.length - 1], 1), '00:00') }
+  const [primero, ultimo] = [dias[0], dias[dias.length - 1]]
+  return { primero, ultimo, desde: momento(primero, '00:00'), hasta: momento(sumarDias(ultimo, 1), '00:00') }
 }
 
 // "A los que voy": los tuyos y tus ratos ocupados

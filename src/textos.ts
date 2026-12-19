@@ -7,7 +7,7 @@ export const es = {
   navegacion: 'Secciones',
   secciones: {
     hoy: 'Hoy',
-    agenda: 'Agenda',
+    agenda: 'Calendario',
     contactos: 'Contactos',
     tareas: 'Tareas',
     gastos: 'Gastos',
@@ -79,7 +79,7 @@ export const es = {
       escribirNota: 'Escribir nota',
       sinEventos: 'Hoy no tienes eventos.',
       sinProximos: 'Todavía no vas a ningún evento de tu estadía.',
-      verAgenda: 'Ver agenda',
+      verAgenda: 'Ver calendario',
       paraTodos: (lugar: string | null) => (lugar ? `Para todos, en ${lugar}` : 'Para todos'),
       quedan: (n: number, lugar: string | null) => `${n === 1 ? 'Queda 1 cupo' : `Quedan ${n} cupos`}${lugar ? `, en ${lugar}` : ''}`,
       enEspera: (puesto: number, lugar: string | null) => `Estás ${puesto}.º en la lista${lugar ? `, en ${lugar}` : ''}`,
@@ -239,8 +239,50 @@ export const es = {
     },
 
   },
+  // El mapa del día (se abre desde el Calendario)
+  mapaDia: {
+    titulo: 'Mapa del día',
+    mapa: 'Mapa de la Bahía de San Francisco',
+    sinUbicar: 'Sin ubicación en el mapa',
+    fuera: 'Queda fuera del mapa',
+    ubicar: 'Ubicar en el mapa',
+    cambiar: 'Cambiar ubicación',
+    quitar: 'Quitar del mapa',
+    buscar: 'Buscar en Google Maps',
+    comoCelular: 'Mantén apretado el lugar y copia las coordenadas.',
+    comoComputador: 'Haz clic derecho en el lugar y copia las coordenadas.',
+    punto: 'Coordenadas o enlace de Google Maps',
+    sinCoordenadas: 'Ahí no hay coordenadas. Se ven así: 37.422, -122.084',
+    enlaceCorto: 'Ese enlace no trae las coordenadas. Ábrelo y copia las del lugar.',
+    noSeCargo: 'No se pudieron cargar las ubicaciones. Revisa tu conexión.',
+  },
   agenda: {
-    titulo: 'Agenda',
+    // Tu propio Google Calendar, visto solo por ti (no confundir con tuCalendario, el que ve el grupo)
+    misCalendarios: {
+      titulo: 'Mis calendarios',
+      paraQue: 'Elige qué ver aquí de tu Google Calendar. Solo tú lo ves.',
+      soloTuLosVes: 'Solo tú los ves.',
+      // En cada bloque, donde va el lugar
+      soloTu: 'Solo tú lo ves',
+      sinTitulo: 'Sin título',
+      conectar: 'Conectar Google Calendar',
+      conectarDeNuevo: 'Conectar de nuevo',
+      desconectar: 'Desconectar',
+      copia: 'Copiar a Google los eventos que creas',
+      copiaQue: 'Van solo el título y la hora.',
+      darPermiso: 'Dar permiso',
+      noCopiar: 'No copiar',
+      copiasPendientes: 'Faltan copias por guardar en Google. Se reintenta solo.',
+      problemas: {
+        permiso: 'Google no dio el permiso. Vuelve a intentar.',
+        cuenta: 'Elige la misma cuenta de Google que ya conectaste.',
+        destino: 'Ahí no se pueden guardar copias. Elige otro calendario.',
+        reconectar: 'Venció la conexión con Google.',
+        parcial: 'No se pudo traer alguno de tus calendarios.',
+        otro: 'No se pudo conectar con Google. Vuelve a intentar.',
+      },
+    },
+    titulo: 'Calendario',
     tipos: { visita: 'Visita', reunion: 'Reunión', comida: 'Comida', otro: 'Otro' },
     ratoOcupado: 'Rato ocupado',
     horaDeChile: 'Hora de Chile',
@@ -250,7 +292,7 @@ export const es = {
       nuevo: 'Nuevo',
       nuevoEvento: 'Nuevo evento',
       nuevoEventoORato: 'Nuevo evento o rato ocupado',
-      vistas: 'Vista de la agenda',
+      vistas: 'Vista del calendario',
       nombres: { dia: 'Día', semana: 'Semana', mes: 'Mes', personas: 'Personas' },
       // En el computador, la columna del boleto cuando no hay nada que mostrar
       sinEventos: { dia: 'Este día no hay eventos.', semana: 'Esta semana no hay eventos.', mes: 'Este mes no hay eventos.', personas: 'Este día no hay eventos.' },
@@ -258,6 +300,14 @@ export const es = {
       queVer: 'Qué eventos ver',
       todo: 'Todo',
       aLosQueVoy: 'A los que voy',
+      // Las fichas bajo el filtro: los eventos de alguien y el mapa («Mis calendarios» trae sus textos)
+      organiza: 'Organiza',
+      cualquiera: 'Cualquiera',
+      losDemas: 'Los demás',
+      organizanLosDemas: 'Organizan los demás',
+      sinOrganizados: 'No hay eventos con ese filtro.',
+      mapa: 'Mapa',
+      todoElDia: 'Todo el día',
       anterior: { dia: 'Día anterior', semana: 'Semana anterior', mes: 'Mes anterior', personas: 'Día anterior' },
       siguiente: { dia: 'Día siguiente', semana: 'Semana siguiente', mes: 'Mes siguiente', personas: 'Día siguiente' },
       semanaDel: (rango: string) => `Semana del ${rango}`,
@@ -284,7 +334,7 @@ export const es = {
       tomaste: 'Tomaste un cupo.',
       vasA: (titulo: string) => `Vas a ${titulo}.`,
       motivos: { lleno: 'Ya no quedan cupos.', no_estas: 'Ese día no estás allá.', cerrado: 'Solo van los que agrega quien organiza.', paso: 'Ese evento ya pasó.', solo_tema: 'Por ahora es solo para los de su grupo.' },
-      noSeCargo: 'No se pudo cargar la agenda. Revisa tu conexión.',
+      noSeCargo: 'No se pudo cargar el calendario. Revisa tu conexión.',
       reintentar: 'Reintentar',
     },
     evento: {
@@ -476,7 +526,7 @@ export const es = {
       cerrado: 'Solo van los que agregues en el evento.',
       cancelarEvento: 'Cancelar evento',
       cancelarPregunta: (titulo: string) => `¿Cancelar ${titulo}?`,
-      desaparece: 'Desaparece de la Agenda de todos.',
+      desaparece: 'Desaparece del Calendario de todos.',
       contactoVuelve: (nombre: string, etapa: string) => `${nombre} vuelve a ${etapa}.`,
       guardaste: 'Guardaste los cambios.',
       cancelaste: (titulo: string) => `Cancelaste ${titulo}.`,
@@ -564,6 +614,9 @@ export const es = {
       mios: 'Míos',
       filtrar: 'Filtrar',
       filtrarContactos: 'Filtrar contactos',
+      // La lista con lo que viene con cada contacto: el próximo paso y la próxima reunión
+      seguimiento: 'Seguimiento',
+      reunion: (dia: string | null, hora: string) => (dia ? `Reunión el ${dia} a las ${hora}` : `Reunión hoy a las ${hora}`),
       limpiar: 'Limpiar',
       estado: 'Estado',
       ver: (n: number) => (n === 0 ? 'Ningún contacto coincide' : n === 1 ? 'Ver 1 contacto' : `Ver ${n} contactos`),
@@ -603,6 +656,17 @@ export const es = {
       queAprendiste: 'Qué aprendiste',
       queSigue: 'Qué sigue',
       escribirNota: 'Escribir nota',
+    },
+    proximoPaso: {
+      titulo: 'Próximo paso',
+      agregar: 'Agregar',
+      agregarPaso: 'Agregar próximo paso',
+      cambiar: 'Cambiar',
+      cambiarPaso: 'Cambiar próximo paso',
+      paraCuando: 'Para cuándo',
+      quitarFecha: 'Quitar fecha',
+      quitar: 'Quitar próximo paso',
+      quitaste: 'Quitaste el próximo paso.',
     },
     nuevo: {
       titulo: 'Nuevo contacto',
@@ -814,8 +878,14 @@ export const es = {
       queVer: 'Qué tareas ver',
       todas: 'Todas',
       mias: 'Mías',
-      // Sin pendientes en el grupo elegido
-      sinGrupo: (grupo: string) => `No quedan tareas de ${grupo}.`,
+      porGrupo: 'Por grupo',
+      gestionarGrupos: 'Gestionar grupos',
+      noHayGrupos: 'Todavía no hay grupos.',
+      // "2 pendientes · 1 hecha"
+      cuentaGrupo: (pendientes: number, hechas: number) =>
+        [pendientes && `${pendientes} ${pendientes === 1 ? 'pendiente' : 'pendientes'}`, hechas && `${hechas} ${hechas === 1 ? 'hecha' : 'hechas'}`].filter(Boolean).join(' · ') || 'Sin tareas',
+      // El grupo elegido no tiene ninguna
+      sinGrupo: (grupo: string) => `No hay tareas de ${grupo}.`,
       vacio: 'Todavía no hay tareas.',
       sinMias: 'No tienes tareas por hacer.',
       sinRedNueva: 'Necesitas conexión para crear tareas.',
@@ -903,6 +973,8 @@ export const es = {
     ti: 'ti',
     // Lo que gastaste tú y lo que gastó el grupo, en la pestaña Gastos
     totales: { mios: 'Mis gastos', grupo: 'Gastos totales' },
+    // El grupo de un gasto y el filtro por grupo, en la lista y en la rendición
+    grupo: { titulo: 'Grupo', es: (nombre: string) => `Grupo: ${nombre}`, sinGrupo: 'Sin grupo', todos: 'Todos los gastos', vacio: 'No hay gastos con ese filtro.' },
     lista: {
       vistas: 'Vista de gastos',
       anotar: 'Anotar gasto',
@@ -963,11 +1035,11 @@ export const es = {
       fecha: 'Fecha',
       hoy: 'Hoy',
       ayer: 'Ayer',
-      fotoBoleta: 'Foto de la boleta',
-      boleta: 'Boleta',
-      quitarFoto: 'Quitar la foto de la boleta',
-      verFoto: 'Ver la foto de la boleta',
-      noSeAbrio: 'No se pudo abrir esa foto. Prueba con otra.',
+      fotoBoleta: 'Adjuntar comprobante (foto o PDF)',
+      boleta: 'Comprobante',
+      quitarFoto: 'Quitar comprobante',
+      verFoto: 'Ver comprobante',
+      noSeAbrio: 'No se pudo abrir. Prueba con otra foto o con un PDF de hasta 5 MB y 20 páginas.',
       // Entre quiénes, con la línea que resume cómo queda
       entreQuienes: 'Entre quiénes',
       todos: 'Todos',
@@ -996,8 +1068,8 @@ export const es = {
       esEnPesos: 'Es en pesos',
       corregirMonto: 'Corregir monto',
       estaEnDolares: 'Está en dólares',
-      // El gasto quedó, pero la foto no se subió (o no se quitó)
-      sinFoto: 'El gasto quedó guardado, pero no la foto. Vuelve a intentar.',
+      // El gasto quedó, pero el comprobante no se subió (o no se quitó)
+      sinFoto: 'El gasto quedó guardado, pero no el comprobante. Vuelve a intentar.',
     },
     detalle: {
       editar: 'Editar',
@@ -1013,18 +1085,19 @@ export const es = {
       pago: (nombre: string) => `${nombre} pagó`,
       entre: (n: number, exactos: boolean) => (n === 1 ? 'Para 1 persona' : `Entre ${n} personas, ${exactos ? 'en montos exactos' : 'en partes iguales'}`),
       alguien: 'Alguien',
-      // La boleta
-      verBoleta: 'Ver boleta',
-      agregarFoto: 'Agregar foto de la boleta',
-      subiendo: 'Subiendo foto…',
-      agregasteFoto: 'Agregaste la foto de la boleta.',
-      quitarFoto: 'Quitar foto',
-      quitando: 'Quitando foto…',
-      quitasteFoto: 'Quitaste la foto de la boleta.',
-      noSeAbrio: 'No se pudo abrir esa foto. Prueba con otra.',
-      boletaDe: (titulo: string) => `Boleta de ${titulo}`,
-      foto: 'Foto de la boleta',
-      noSeCargo: 'No se pudo cargar la foto. Revisa tu conexión.',
+      // El comprobante: una foto o un PDF
+      verBoleta: 'Ver comprobante',
+      agregarFoto: 'Adjuntar foto o PDF',
+      subiendo: 'Subiendo…',
+      agregasteFoto: 'Adjuntaste el comprobante.',
+      quitarFoto: 'Quitar comprobante',
+      quitando: 'Quitando…',
+      quitasteFoto: 'Quitaste el comprobante.',
+      noSeAbrio: 'No se pudo abrir. Prueba con otra foto o con un PDF de hasta 5 MB y 20 páginas.',
+      boletaDe: (titulo: string) => `Comprobante de ${titulo}`,
+      foto: 'Comprobante',
+      descargarPdf: 'Descargar PDF',
+      noSeCargo: 'No se pudo cargar el comprobante. Revisa tu conexión.',
       rindo: 'Rindo este gasto',
       // Quién lo anotó; si fue otro día, primero el día del gasto
       gastoDel: (dia: string) => `Gasto del ${dia}.`,
@@ -1084,21 +1157,21 @@ export const es = {
       // "Con tu parte" solo si hay una parte que explicar: en lo que es solo tuyo, la parte es el gasto entero
       cuantos: (n: number, conParte = true) => (conParte ? (n === 1 ? '1 gasto, con tu parte' : `${n} gastos, con tu parte de cada uno`) : n === 1 ? '1 gasto' : `${n} gastos`),
       marca: 'Marca los gastos que rindes.',
-      sinFoto: (n: number) => `${n} sin foto de la boleta`,
+      sinFoto: (n: number) => `${n} sin comprobante`,
       descargar: 'Descargar rendición',
       necesitasConexion: 'Necesitas conexión para descargarla.',
       descargando: 'Descargando…',
       descargaste: (n: number, monto: string) => `Descargaste tu rendición: ${n === 1 ? '1 gasto' : `${n} gastos`}, ${monto}.`,
       noSeDescargo: 'No se pudo descargar. Revisa tu conexión y vuelve a intentar.',
-      // Cada gasto: "Hoy, tu parte" o "Hoy, solo tuyo", y si tiene foto de la boleta
+      // Cada gasto: "Hoy, tu parte" o "Hoy, solo tuyo", y si tiene comprobante
       hoy: 'Hoy',
       ayer: 'Ayer',
       manana: 'Mañana',
       tuParte: (dia: string) => `${dia}, tu parte`,
       soloTuyo: (dia: string) => `${dia}, solo tuyo`,
-      foto: 'Foto',
-      sinFotoCorto: 'Sin foto',
-      agregarFoto: (titulo: string) => `Sin foto: agregar foto de ${titulo}`,
+      foto: 'Comprobante',
+      sinFotoCorto: 'Sin comprobante',
+      agregarFoto: (titulo: string) => `Sin comprobante: adjuntar foto o PDF de ${titulo}`,
       subiendoFoto: 'Subiendo…',
       vacio: 'Todavía no tienes gastos para rendir.',
       // Los gastos que pagaste sin tener parte no están aquí: "En [Arriendo de la casa] pagaste, pero no tienes parte."
@@ -1117,7 +1190,7 @@ export const es = {
         gasto: 'Gasto',
         total: 'Total',
         tuParte: 'Mi parte',
-        // Sobre la foto de cada boleta
+        // Sobre cada comprobante
         montos: (total: string, parte: string | null) => (parte ? `Total ${total} · Mi parte ${parte}` : `Total ${total}`),
         pie: (pagina: number, paginas: number) => `${pagina} de ${paginas}`,
         archivo: (nombre: string) => `Rendición Puente - ${nombre}.pdf`,
@@ -1225,7 +1298,7 @@ export const es = {
   rechazos: {
     uno: {
       gasto: (nombre: string | null) => (nombre ? `No se pudo subir el gasto «${nombre}». Vuelve a anotarlo.` : 'No se pudo subir un gasto que anotaste sin señal. Vuelve a anotarlo.'),
-      boleta: (nombre: string | null) => (nombre ? `No se pudo subir la foto de la boleta de «${nombre}». Vuelve a subirla.` : 'No se pudo subir la foto de una boleta. Vuelve a subirla.'),
+      boleta: (nombre: string | null) => (nombre ? `No se pudo subir el comprobante de «${nombre}». Vuelve a subirlo.` : 'No se pudo subir un comprobante. Vuelve a subirlo.'),
       rendicion: (nombre: string | null) => (nombre ? `No se pudo guardar tu rendición de «${nombre}». Vuelve a marcarla.` : 'No se pudo guardar lo que marcaste para rendir. Vuelve a marcarlo.'),
       nota: (nombre: string | null) => (nombre ? `No se pudo subir tu nota sobre ${nombre}. Vuelve a escribirla.` : 'No se pudo subir una nota que escribiste sin señal. Vuelve a escribirla.'),
       reunion: (nombre: string | null) => (nombre ? `No se pudo subir tu nota de «${nombre}». Vuelve a escribirla.` : 'No se pudo subir una nota de reunión. Vuelve a escribirla.'),
@@ -1236,7 +1309,7 @@ export const es = {
     },
     cosa: {
       gasto: (nombre: string | null) => (nombre ? `el gasto «${nombre}»` : 'un gasto'),
-      boleta: (nombre: string | null) => (nombre ? `la foto de la boleta de «${nombre}»` : 'la foto de una boleta'),
+      boleta: (nombre: string | null) => (nombre ? `el comprobante de «${nombre}»` : 'un comprobante'),
       rendicion: (nombre: string | null) => (nombre ? `tu rendición de «${nombre}»` : 'una rendición'),
       nota: (nombre: string | null) => (nombre ? `tu nota sobre ${nombre}` : 'una nota'),
       reunion: (nombre: string | null) => (nombre ? `tu nota de «${nombre}»` : 'una nota de reunión'),

@@ -65,7 +65,7 @@ const persister = createAsyncStoragePersister({
 
 const comoGuardar: DehydrateOptions = {
   // Las direcciones firmadas de las boletas vencen en una hora: no vale la pena guardarlas
-  shouldDehydrateQuery: (consulta) => consulta.state.status === 'success' && consulta.queryKey[0] !== 'boleta',
+  shouldDehydrateQuery: (consulta) => consulta.state.status === 'success' && consulta.queryKey[0] !== 'boleta' && consulta.meta?.sensible !== true,
   // Lo que espera, también lo que estaba subiendo cuando se cerró la app (se repite sin duplicar)
   shouldDehydrateMutation: (mutacion) => mutacion.state.status === 'pending' && escrituras.has(nombreDe(mutacion)),
 }

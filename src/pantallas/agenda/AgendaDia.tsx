@@ -5,7 +5,7 @@ import type { Evento, Ocupado } from '../../datos/eventos.ts'
 import { CHILE, conMayuscula, hora } from '../../datos/fechas.ts'
 import { useFlip } from '../../movimiento/index.ts'
 import { useTextos } from '../../textos.ts'
-import { ciudad, lugarYCiudad, type Pieza, type PiezaEvento, type PiezaOcupado } from './AgendaDatos.ts'
+import { ciudad, esDeTodoElDia, lugarYCiudad, type Pieza, type PiezaEvento, type PiezaOcupado } from './AgendaDatos.ts'
 import { AgendaRato } from './AgendaRato.tsx'
 import estilos from './AgendaDia.module.css'
 
@@ -71,7 +71,7 @@ export function AgendaDia({ dia, piezas, computador, chile, hoy, ahora, soloVoy,
   const lista = useRef<HTMLOListElement>(null)
   useFlip(lista)
   // La hoja va también con el día vacío: así queda el aviso al borrar lo último del día
-  const hoja = <AgendaRato rato={rato} computador={computador} onCerrar={() => setRato(null)} />
+  const hoja = <AgendaRato rato={rato && piezas.some((p) => p.id === rato.id) ? rato : null} computador={computador} onCerrar={() => setRato(null)} />
   if (piezas.length === 0)
     return (
       <>
@@ -101,6 +101,8 @@ export function AgendaDia({ dia, piezas, computador, chile, hoy, ahora, soloVoy,
   }
 
   const lugar = (p: Pieza) => {
+    // Lo de «Mis calendarios» lo ves solo tú: lo dice aquí, en vez del candado
+    if (p.tipo === 'ocupado' && p.origen === 'solo_tu') return esDeTodoElDia(p) ? textos.agenda.misCalendarios.soloTu : `${conMayuscula(tv.hasta(hora(p.fin)))}. ${textos.agenda.misCalendarios.soloTu}`
     const hasta = tv.hasta(hora(p.fin))
     if (computador) return (p.tipo === 'evento' && lugarYCiudad(p.evento)) || conMayuscula(hasta)
     const donde = p.tipo === 'evento' ? (ciudad(p.evento.direccion) ?? p.evento.lugar) : null
@@ -223,8 +225,8 @@ export function AgendaDia({ dia, piezas, computador, chile, hoy, ahora, soloVoy,
     )
     const horas = (
       <span className={estilos.hora}>
-        <span className={estilos.horaGrande}>{hora(p.inicio)}</span>
-        {chile && <span className={estilos.horaChile}>{hora(p.inicio, CHILE)}</span>}
+        {esDeTodoElDia(p) ? <span className={estilos.todoElDia}>{tv.todoElDia}</span> : <span className={estilos.horaGrande}>{hora(p.inicio)}</span>}
+        {chile && !esDeTodoElDia(p) && <span className={estilos.horaChile}>{hora(p.inicio, CHILE)}</span>}
       </span>
     )
     const comun = { 'data-tuerca': tuerca(p), 'data-pasada': p.pasada }

@@ -24,6 +24,8 @@ function contacto(cambios: Partial<Tables<'contactos'>> = {}): Tables<'contactos
     etapa_en: '2027-01-10T20:00:00Z',
     creado_por: 'p-yo',
     creado_en: '2027-01-09T20:00:00Z',
+    siguiente_paso: null,
+    siguiente_fecha: null,
     ...cambios,
   }
 }
@@ -251,6 +253,25 @@ test('cambiar_contacto: agendar la reunión no es cambiar la etapa; volver atrá
   await falla(correr('cambiar_contacto', { contacto: 'c1', etapa: 'reunion_agendada' }, responder('descartado')), /créala con crear_evento y este contacto/)
   const atras = await correr('cambiar_contacto', { contacto: 'c1', etapa: 'reunion_agendada' }, responder('reunion_hecha'))
   assert.deepEqual(atras.llamadas[1].pasos[0], ['update', [{ etapa: 'reunion_agendada' }]])
+})
+
+test('cambiar_contacto: el próximo paso, con su día; sin paso no hay día', async () => {
+  const con = (cambios: Partial<Tables<'contactos'>>) => (l: Llamada) => (tabla(l, 'contactos', 'select') ? [contacto(cambios)] : [contacto()])
+  const manda = async (args: Record<string, unknown>, antes: Partial<Tables<'contactos'>> = {}) => (await correr('cambiar_contacto', { contacto: 'c1', ...args }, con(antes))).llamadas[1].pasos[0]
+  const CON_PASO = { siguiente_paso: 'Mandarle la presentación', siguiente_fecha: '2027-01-15' }
+  assert.deepEqual(await manda({ proximo_paso: ' Mandarle la presentación ', proximo_paso_para: '2027-01-15' }), ['update', [CON_PASO]])
+  // Otro paso conserva el día; otro día, el paso; un día vacío lo deja sin día
+  assert.deepEqual(await manda({ proximo_paso: 'Llamar' }, CON_PASO), ['update', [{ siguiente_paso: 'Llamar' }]])
+  assert.deepEqual(await manda({ proximo_paso_para: '2027-01-18' }, CON_PASO), ['update', [{ siguiente_fecha: '2027-01-18' }]])
+  assert.deepEqual(await manda({ proximo_paso_para: '' }, CON_PASO), ['update', [{ siguiente_fecha: null }]])
+  // Sin paso se va también el día
+  assert.deepEqual(await manda({ proximo_paso: '' }, CON_PASO), ['update', [{ siguiente_paso: null, siguiente_fecha: null }]])
+  await falla(correr('cambiar_contacto', { contacto: 'c1', proximo_paso_para: '2027-01-15' }, con({})), /cuál es el próximo paso/)
+  await falla(correr('cambiar_contacto', { contacto: 'c1', proximo_paso: 'Llamar', proximo_paso_para: '15 de enero' }, con({})), /El día del próximo paso tiene que ser un día como/)
+  // Y se lee en el contacto
+  const { valor } = await correr('ver_contactos', {}, (l) => (l.nombre === 'contactos' ? [contacto(CON_PASO)] : []))
+  assert.equal(valor.contactos[0].proximo_paso, 'Mandarle la presentación')
+  assert.equal(valor.contactos[0].proximo_paso_para, '2027-01-15')
 })
 
 test('cambiar_contacto: errores claros', async () => {

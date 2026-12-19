@@ -111,6 +111,39 @@
   min-width: 0;
 }
 
+/* En «Seguimiento», lo que viene va debajo del nombre; en el computador, si cabe, al lado */
+.contenido[data-detalle] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  gap: 4px 12px;
+}
+
+.detalle {
+  grid-column: 1 / -1;
+}
+
+.detalle:empty {
+  display: none;
+}
+
+@container (min-width: 620px) {
+  .contenido[data-detalle] {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 90px;
+    column-gap: 24px;
+  }
+
+  .detalle {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .contenido[data-detalle] .responsable {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}
+
 .nombreFila {
   display: flex;
   align-items: center;

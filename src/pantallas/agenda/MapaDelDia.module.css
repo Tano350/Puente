@@ -1,0 +1,299 @@
+/* El mapa del día. La cabecera, las columnas y la franja son las del Calendario (Agenda.module.css y VistaFranja). */
+.cabeceraPc {
+  padding-top: 10px;
+}
+
+.cabecera {
+  padding-top: 8px;
+}
+
+.arriba {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+}
+
+/* ---------- El mapa ---------- */
+.mapa {
+  position: relative;
+  /* Entero a la vista: en una pantalla ancha lo limita el alto */
+  max-width: max(320px, calc((100dvh - 250px) * 760 / 560));
+  aspect-ratio: 760 / 560;
+  margin-top: 14px;
+  border: 1px solid var(--regla);
+  border-radius: 12px;
+  /* El mar: el fondo con un poco del azul de Puente */
+  background: color-mix(in srgb, var(--acento) 16%, var(--fondo));
+  /* Las orillas de los alfileres pueden salirse, pero no quedan sobre lo demás de la pantalla */
+  isolation: isolate;
+}
+
+.bahia {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 11px;
+}
+
+.tierra {
+  fill: var(--panel);
+  stroke: var(--regla);
+}
+
+.ciudad circle {
+  fill: var(--sec);
+}
+
+.ciudad text {
+  fill: var(--sec-tarjeta);
+  font-weight: 500;
+  paint-order: stroke;
+  stroke: var(--panel);
+  stroke-linejoin: round;
+}
+
+/* Se toca en 44 px, con el número al medio */
+.alfiler {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  filter: drop-shadow(0 1px 2px var(--sombra));
+  translate: -50% -50%;
+  cursor: pointer;
+}
+
+.alfiler[aria-pressed='true'] {
+  z-index: 1;
+}
+
+.fotosAlfiler {
+  position: absolute;
+  top: 34px;
+  display: flex;
+}
+
+/* ---------- El número en su tuerca ---------- */
+.numero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 36px;
+  height: 32px;
+  color: var(--sobre);
+  font-family: var(--letra-titulo);
+  font-weight: 700;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.numero svg {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+}
+
+.numero path {
+  fill: var(--acento);
+  stroke: var(--fondo);
+  stroke-width: 6;
+  stroke-linejoin: round;
+}
+
+.numero[data-vacio] path {
+  fill: none;
+  stroke: var(--regla);
+  stroke-dasharray: 16 12;
+}
+
+.alfiler[aria-pressed='true'] .numero,
+.fila[data-marcado] .numero {
+  color: var(--fondo);
+}
+
+.alfiler[aria-pressed='true'] .numero path,
+.fila[data-marcado] .numero path {
+  fill: var(--tinta);
+}
+
+/* ---------- Los eventos ---------- */
+.vacio {
+  margin: 18px 0 0;
+  font-size: 16px;
+  line-height: 22px;
+  color: var(--sec);
+}
+
+.lista {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fila {
+  padding: 4px 0 8px;
+  border-bottom: 1px solid var(--borde);
+  scroll-margin-block: 12px;
+}
+
+.evento {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 0 4px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  /* Para que la tuerca (z-index: -1) no quede detrás de la fila */
+  isolation: isolate;
+}
+
+.texto {
+  flex: 1;
+  min-width: 0;
+}
+
+.nombre {
+  display: block;
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 22px;
+}
+
+.detalle {
+  display: block;
+  font-size: 15px;
+  line-height: 21px;
+  color: var(--sec);
+}
+
+.fotos {
+  display: flex;
+  align-items: center;
+  margin-top: 6px;
+}
+
+/* Las fotos van montadas, cada una con su borde */
+.fotos > * + *,
+.fotosAlfiler > * + * {
+  margin-left: -6px;
+}
+
+.fotos > *,
+.fotosAlfiler > * {
+  box-shadow: 0 0 0 2px var(--fondo);
+}
+
+.fotos > .mas,
+.fotosAlfiler > .mas {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 13px;
+  background: var(--apagado);
+  color: var(--tinta);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.fotosAlfiler > .mas {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  font-size: 12px;
+}
+
+/* Bajo el evento, a la altura de su texto */
+.sinLugar,
+.ubicar {
+  margin: 0 0 0 48px;
+  font-size: 15px;
+  line-height: 21px;
+}
+
+.sinLugar {
+  color: var(--sec);
+}
+
+.ubicar {
+  display: block;
+  height: 44px;
+  margin-bottom: -6px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--sec);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+/* Lo que falta por ubicar llama más que cambiar lo ya ubicado */
+.ubicar[data-falta] {
+  color: var(--acento);
+}
+
+/* ---------- La hoja para ubicar ---------- */
+.formulario {
+  margin-top: 12px;
+}
+
+.buscar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 48px;
+  border: 2px solid var(--tinta);
+  border-radius: 6px;
+  color: var(--tinta);
+  font-size: 16px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.como {
+  margin: 10px 0 0;
+  font-size: 15px;
+  line-height: 21px;
+  color: var(--sec-tarjeta);
+}
+
+.guardar {
+  margin-top: 18px;
+}
+
+.quitar {
+  display: block;
+  height: 44px;
+  margin: 10px auto 0;
+  padding: 0 12px;
+  border: none;
+  background: transparent;
+  color: var(--sec-tarjeta);
+  font-size: 15px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.quitar[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+}

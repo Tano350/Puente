@@ -6,6 +6,7 @@ import type { Contexto, Persona } from '../_puente/contexto.ts'
 import { aCentavos, dolares, enZona, hoyEnCalifornia, leerDia, nombreDe, plata, revisarMontoAlto } from '../_puente/formato.ts'
 import { herramienta, sinError } from '../_puente/herramienta.ts'
 import { Problema } from '../_puente/problema.ts'
+import { gruposVigentes } from './tareas.ts'
 
 // Gastos: la lista, los saldos, anotar, cambiar, eliminar, saldar y marcar qué rindes. Hace lo mismo que la app
 // (src/datos/gastos.ts y src/pantallas/gastos/), con las mismas funciones y tablas de la base. Las boletas (fotos)
@@ -17,6 +18,8 @@ type Pago = Tables<'pagos'>
 type Quien = { id: string; nombre: string }
 type Division = 'iguales' | 'exactos' | 'solo'
 type Reparto = { persona: string; monto: number }
+// Los grupos vigentes, id → nombre
+type Grupos = ReadonlyMap<string, string>
 
 const CATEGORIAS = ['auto', 'tren', 'bici', 'comida', 'cafe', 'super', 'entrada', 'alojamiento', 'otro'] as const
 type Categoria = (typeof CATEGORIAS)[number]
@@ -129,8 +132,11 @@ async function nombrador(ctx: Contexto, ids: Iterable<string>): Promise<(id: str
 
 const partesDe = (gasto: string, partes: Parte[]) => partes.filter((p) => p.gasto === gasto)
 
-// Un gasto como lo ve la persona: nunca la ruta de la boleta, solo si tiene una
-function ficha(g: Gasto, suyas: Parte[], yo: string, rendido: boolean, quien: (id: string) => Quien) {
+// Para mostrar el grupo de estos gastos; si ninguno tiene, no se pregunta
+const gruposDe = async (ctx: Contexto, lista: Gasto[]): Promise<Grupos> => (lista.some((g) => g.tema) ? gruposVigentes(ctx) : new Map())
+
+// Un gasto como lo ve la persona: nunca la ruta de la boleta, solo si tiene una; con un grupo borrado, sin grupo
+function ficha(g: Gasto, suyas: Parte[], yo: string, rendido: boolean, quien: (id: string) => Quien, grupos: Grupos) {
   const relacion = conmigo(g, suyas, yo)
   return {
     id: g.id,
@@ -141,6 +147,7 @@ function ficha(g: Gasto, suyas: Parte[], yo: string, rendido: boolean, quien: (i
     // Si se anotó en pesos chilenos en la app: los pesos y el dólar con que se pasaron (el del día del gasto o uno a mano)
     ...(g.pesos != null ? { monto_clp: g.pesos, dolar_clp: Number(g.dolar), dolar_a_mano: g.dolar_a_mano } : {}),
     division: g.division,
+    grupo: g.tema && grupos.has(g.tema) ? { id: g.tema, nombre: grupos.get(g.tema) } : undefined,
     pagado_por: quien(g.pagado_por),
     anotado_por: quien(g.creado_por),
     // En uno "solo" la única parte es tuya, entera
@@ -239,6 +246,7 @@ const entradaReparto = {
     .max(50)
     .optional()
     .describe('Con «exactos»: la parte de cada uno en dólares; tienen que sumar el total.'),
+  grupo: z.string().optional().describe('Id de un grupo en que estés, como «Casa Palo Alto» (de ver_grupos): solo clasifica, no cambia quién lo ve ni entre quiénes se divide. Al cambiar un gasto, vacío lo deja sin grupo'),
   categoria: z.enum(CATEGORIAS).optional().describe('El ícono del gasto. Si no va, se adivina por el título, como en la app.'),
   monto_confirmado: z.boolean().optional().describe('true solo después de que la persona confirme que un monto de más de US$ 1.000 está en dólares y no en pesos chilenos.'),
 }
@@ -280,16 +288,17 @@ async function repetido(ctx: Contexto, yo: string, nuevo: Parameters<typeof clav
 // Lo que se responde cuando ya estaba: ese gasto, hace cuánto se anotó y cómo anotar otro igual
 async function yaEstaba(ctx: Contexto, igual: { gasto: Gasto; partes: Parte[] }, yo: string) {
   const { gasto, partes } = igual
-  const [rendiciones, quien] = await Promise.all([
+  const [rendiciones, quien, grupos] = await Promise.all([
     ctx.base.from('rendiciones').select('gasto').eq('gasto', gasto.id).then(sinError),
     nombrador(ctx, [gasto.pagado_por, gasto.creado_por, ...partes.map((p) => p.persona)]),
+    gruposDe(ctx, [gasto]),
   ])
   const minutos = Math.max(0, Math.floor((ctx.ahora().getTime() - Date.parse(gasto.creado_en)) / 60_000))
   const hace = minutos < 1 ? 'hace menos de un minuto' : minutos === 1 ? 'hace 1 minuto' : `hace ${minutos} minutos`
   return {
     listo: true,
     ya_estaba: true,
-    gasto: ficha(gasto, partes, yo, rendiciones.length > 0, quien),
+    gasto: ficha(gasto, partes, yo, rendiciones.length > 0, quien, grupos),
     nota: `Este mismo gasto ya lo anotaste ${hace}, así que no se anotó otra vez. Si de verdad es otro igual, vuelve a llamar con otro_igual: true.`,
   }
 }
@@ -316,7 +325,7 @@ export const gastos = [
     nombre: 'ver_gastos',
     titulo: 'Ver los gastos',
     descripcion:
-      'Los gastos del viaje que ves en Puente (en dólares), del más nuevo al más viejo: título, categoría, fecha (día en California), monto, quién pagó, quién lo anotó, ' +
+      'Los gastos del viaje que ves en Puente (en dólares), del más nuevo al más viejo: título, categoría, fecha (día en California), monto, quién pagó, quién lo anotó, su grupo si tiene, ' +
       'los pesos y el dólar si se anotó en pesos chilenos (monto_clp, dolar_clp), ' +
       'cómo se dividió y la parte de cada uno, tu parte, tu relación con el gasto (prestaste, te_prestaron, no_participas, solo_tuyo), si lo marcaste para rendir, ' +
       'si tiene boleta y si lo puedes cambiar. Trae también lo que gastaste tú y el grupo en esos gastos y lo que marcaste para rendir. ' +
@@ -327,6 +336,7 @@ export const gastos = [
       hasta: z.string().optional().describe('Hasta este día, AAAA-MM-DD'),
       solo_conmigo: z.boolean().optional().describe('true: solo los gastos en que tienes parte o que pagaste tú'),
       buscar: z.string().max(100).optional().describe('Texto que va en el título (sin fijarse en tildes ni mayúsculas)'),
+      grupo: z.string().optional().describe('Solo los de este grupo (id de ver_grupos)'),
       limite: z.number().int().min(1).max(200).optional().describe('Cuántos gastos mostrar como máximo (30 si no va)'),
     },
     correr: async (args, ctx) => {
@@ -343,6 +353,7 @@ export const gastos = [
       const buscado = args.buscar?.trim() ? plano(args.buscar.trim()) : null
       const elegidos = lista.filter((g) => {
         if (buscado && !plano(g.titulo).includes(buscado)) return false
+        if (args.grupo && g.tema !== args.grupo) return false
         return !args.solo_conmigo || conmigo(g, partesDe(g.id, partes), yo.id).tipo !== 'no_participas'
       })
       // Los totales, como en Totales (TotalesDatos.ts), y lo marcado para rendir, sobre todos los de la lista
@@ -363,15 +374,18 @@ export const gastos = [
         }
       }
       const mostrados = elegidos.slice(0, args.limite ?? 30)
-      const quien = await nombrador(
-        ctx,
-        mostrados.flatMap((g) => [g.pagado_por, g.creado_por, ...partesDe(g.id, partes).map((p) => p.persona)]),
-      )
+      const [quien, grupos] = await Promise.all([
+        nombrador(
+          ctx,
+          mostrados.flatMap((g) => [g.pagado_por, g.creado_por, ...partesDe(g.id, partes).map((p) => p.persona)]),
+        ),
+        gruposDe(ctx, mostrados),
+      ])
       return {
         hoy_en_california: hoyEnCalifornia(ctx.ahora()),
         cuantos: elegidos.length,
         mostrados: mostrados.length,
-        gastos: mostrados.map((g) => ficha(g, partesDe(g.id, partes), yo.id, rindo.has(g.id), quien)),
+        gastos: mostrados.map((g) => ficha(g, partesDe(g.id, partes), yo.id, rindo.has(g.id), quien, grupos)),
         totales: { gastaste_tu_usd: dolares(mios), gasto_el_grupo_usd: dolares(grupo) },
         vas_a_rendir: { gastos: rendidos, total_usd: dolares(rindes), sin_boleta: rendidosSinBoleta },
       }
@@ -462,10 +476,11 @@ export const gastos = [
       }
       // El id va desde aquí, como en la app (su cola sin señal reusa el mismo al reintentar). Cada llamada de Claude
       // trae uno nuevo: lo que evita que quede dos veces es repetido()
-      const gasto = sinError(await ctx.base.rpc('anotar_gasto', { id: crypto.randomUUID(), ...nuevo }))
+      const grupo = args.grupo?.trim()
+      const gasto = sinError(await ctx.base.rpc('anotar_gasto', { id: crypto.randomUUID(), ...nuevo, ...(grupo ? { grupo } : {}) }))
       const suyas = partes.map((p) => ({ gasto: gasto.id, ...p, pesos: null }))
       const quien = await nombrador(ctx, [gasto.pagado_por, gasto.creado_por, ...partes.map((p) => p.persona)])
-      return { listo: true, gasto: ficha(gasto, suyas, yo.id, false, quien) }
+      return { listo: true, gasto: ficha(gasto, suyas, yo.id, false, quien, await gruposDe(ctx, [gasto])) }
     },
   }),
 
@@ -473,7 +488,7 @@ export const gastos = [
     nombre: 'cambiar_gasto',
     titulo: 'Cambiar un gasto',
     descripcion:
-      'Cambia un gasto (título, monto, fecha, quién pagó, cómo se divide, categoría), como «Editar» en la app. Manda solo lo que cambia. ' +
+      'Cambia un gasto (título, monto, fecha, quién pagó, cómo se divide, categoría, grupo), como «Editar» en la app. Manda solo lo que cambia. ' +
       'Si cambias el monto con partes iguales, se vuelve a dividir entre los mismos; con montos exactos, manda las «partes» nuevas. ' +
       `División: ${DESCRIPCION_DIVISION} ` +
       'Lo cambian quien lo anotó y quien pagó. El id sale de ver_gastos; los de las personas, de ver_personas. No avisa a nadie.',
@@ -525,9 +540,12 @@ export const gastos = [
       const partes = mismas ? reparto.partes.map((x) => ({ persona: x.persona, monto: antes.find((p) => p.persona === x.persona)?.monto ?? x.monto })) : reparto.partes
       const guardado = { titulo: gasto.titulo, categoria: categoriaAntes, monto: gasto.monto, fecha: gasto.fecha, pagado_por: gasto.pagado_por, division: divisionAntes, partes: antes }
       const nuevo = { titulo, categoria, monto: total, fecha, pagado_por: reparto.pagado_por, division, partes }
-      if (clave(nuevo) === clave(guardado)) {
+      // El grupo va solo si llega y es otro, como en la app
+      const grupo = args.grupo === undefined ? gasto.tema : args.grupo.trim() || null
+      const otroGrupo = (grupo ?? null) !== (gasto.tema ?? null)
+      if (clave(nuevo) === clave(guardado) && !otroGrupo) {
         const quien = await nombrador(ctx, [gasto.pagado_por, gasto.creado_por, ...antes.map((p) => p.persona)])
-        return { listo: true, sin_cambios: true, gasto: ficha(gasto, antes, yo.id, rendido, quien) }
+        return { listo: true, sin_cambios: true, gasto: ficha(gasto, antes, yo.id, rendido, quien, await gruposDe(ctx, [gasto])) }
       }
       // No se vuelve a preguntar por los pesos si el monto no cambió
       revisarMontoAlto(total, args.monto_confirmado, gasto.monto)
@@ -543,13 +561,14 @@ export const gastos = [
           ? { pesos: gasto.pesos, dolar: gasto.dolar, dolar_a_mano: gasto.dolar_a_mano }
           : null
       const enviadas = enPesos && division === 'exactos' ? conPesos : partes
-      const cambiado = sinError(await ctx.base.rpc('cambiar_gasto', { gasto: gasto.id, ...nuevo, partes: enviadas, ...enPesos }))
+      const conGrupo = otroGrupo ? { actualizar_grupo: true, ...(grupo ? { grupo } : {}) } : {}
+      const cambiado = sinError(await ctx.base.rpc('cambiar_gasto', { gasto: gasto.id, ...nuevo, partes: enviadas, ...enPesos, ...conGrupo }))
       const suyas = (enPesos ? conPesos : partes.map((x) => ({ ...x, pesos: null }))).map((p) => ({ gasto: cambiado.id, ...p }))
       const quien = await nombrador(ctx, [cambiado.pagado_por, cambiado.creado_por, ...partes.map((p) => p.persona)])
       const sinPesos = gasto.pesos != null && !enPesos
       return {
         listo: true,
-        gasto: ficha(cambiado, suyas, yo.id, rendido, quien),
+        gasto: ficha(cambiado, suyas, yo.id, rendido, quien, await gruposDe(ctx, [cambiado])),
         ...(sinPesos ? { nota: 'Estaba anotado en pesos chilenos; con este cambio queda solo en dólares.' } : {}),
       }
     },

@@ -227,9 +227,16 @@
 
 .controlesPc {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  gap: 10px 14px;
   margin-top: 14px;
+}
+
+.fichasPc {
+  display: flex;
+  flex: none;
+  gap: 10px;
 }
 
 .segmentoPc {
@@ -258,8 +265,26 @@
   color: var(--panel);
 }
 
-.chilePc {
-  margin-left: auto;
+/* En una ventana angosta, el período va en dos líneas en vez de cortarse */
+@media (max-width: 1180px) {
+  .titularPc {
+    gap: 10px;
+  }
+
+  .navegarPc {
+    margin-left: 0;
+  }
+
+  .periodoPc {
+    white-space: normal;
+    font-size: 15px;
+    line-height: 20px;
+    text-wrap: balance;
+  }
+
+  .segmentoPc button {
+    padding: 0 12px;
+  }
 }
 
 .cuerpoPc {
@@ -307,4 +332,14 @@
 
 .cabecera:has(.fichaCel:not(:empty)) {
   padding-top: 12px;
+}
+
+/* Celular: «Organiza», «Mapa» y «Mis calendarios» bajo el filtro; si no caben, se deslizan de lado, sin barra */
+.fichas {
+  display: flex;
+  gap: 8px;
+  margin: 6px -20px 0;
+  padding: 4px 20px;
+  overflow-x: auto;
+  scrollbar-width: none;
 }

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { Tables, TablesUpdate } from '../../src/datos/base.ts'
 import type { Contexto, Persona } from '../_puente/contexto.ts'
-import { diaEn, enZona } from '../_puente/formato.ts'
+import { diaEn, enZona, leerDia } from '../_puente/formato.ts'
 import { herramienta, sinError } from '../_puente/herramienta.ts'
 import { Problema } from '../_puente/problema.ts'
 
@@ -64,6 +64,7 @@ async function ficha(c: Contacto, ctx: Contexto, yo: Persona, notas?: number) {
     dato: c.dato,
     etapa: c.etapa,
     etapa_desde: diaEn(c.etapa_en),
+    ...(c.siguiente_paso ? { proximo_paso: c.siguiente_paso, proximo_paso_para: c.siguiente_fecha ?? undefined } : {}),
     responsable: await ctx.quien(c.responsable),
     asignado_por: await ctx.quien(c.asignado_por),
     personal: c.personal,
@@ -96,6 +97,18 @@ async function aCargo(ctx: Contexto, yo: Persona, personal: boolean, responsable
   return id
 }
 
+// Qué sigue con el contacto y para cuándo. Como en la app, sin paso no hay día: al quitar el paso se va también el suyo.
+function pasoDe(c: Contacto, pedido: { proximo_paso?: string; proximo_paso_para?: string }): Pick<TablesUpdate<'contactos'>, 'siguiente_paso' | 'siguiente_fecha'> {
+  if (pedido.proximo_paso === undefined && pedido.proximo_paso_para === undefined) return {}
+  const siguiente_paso = pedido.proximo_paso === undefined ? c.siguiente_paso : pedido.proximo_paso.trim() || null
+  const dia = pedido.proximo_paso_para?.trim()
+  if (!siguiente_paso) {
+    if (dia) throw new Problema('Falta decir cuál es el próximo paso, no solo para cuándo.')
+    return { siguiente_paso: null, siguiente_fecha: null }
+  }
+  return { siguiente_paso, siguiente_fecha: dia === undefined ? c.siguiente_fecha : dia ? leerDia(dia, 'el día del próximo paso') : null }
+}
+
 const ETAPA = z.enum(TODAS).describe('por_contactar, contactado, respondio, reunion_agendada, reunion_hecha o descartado')
 
 export const contactos = [
@@ -103,7 +116,7 @@ export const contactos = [
     nombre: 'ver_contactos',
     titulo: 'Ver los contactos',
     descripcion:
-      'Los contactos del viaje (personas de fuera con las que el grupo quiere hablar): nombre, organización, canal y dato, etapa (por_contactar → contactado → respondio → reunion_agendada → reunion_hecha, o descartado), responsable y cuántas notas tiene cada uno. Los personales de otra persona no salen. Se puede filtrar por etapa, por responsable, por los tuyos o por una palabra. Los id sirven para ver_contacto, cambiar_contacto y las notas.',
+      'Los contactos del viaje (personas de fuera con las que el grupo quiere hablar): nombre, organización, canal y dato, etapa (por_contactar → contactado → respondio → reunion_agendada → reunion_hecha, o descartado), el próximo paso si lo tiene (proximo_paso y para qué día), responsable y cuántas notas tiene cada uno. Los personales de otra persona no salen. Se puede filtrar por etapa, por responsable, por los tuyos o por una palabra. Los id sirven para ver_contacto, cambiar_contacto y las notas.',
     tipo: 'leer',
     entrada: {
       etapa: ETAPA.optional(),
@@ -209,7 +222,7 @@ export const contactos = [
     nombre: 'cambiar_contacto',
     titulo: 'Cambiar un contacto',
     descripcion:
-      'Cambia un contacto: nombre, organización, dato y canal, quién se encarga, si es personal, o su etapa (por_contactar, contactado, respondio, reunion_agendada, reunion_hecha, descartado). Manda solo lo que cambia; un texto vacío borra organización o dato. Pueden cambiarlo quien lo creó y su responsable. Si pasas el contacto a otra persona, le llega un aviso. Para agendar la reunión no basta cambiar la etapa: crea la reunión con crear_evento y este contacto, y el contacto pasa a «reunion_agendada». Para dejarlo de lado, etapa «descartado». El id sale de ver_contactos.',
+      'Cambia un contacto: nombre, organización, dato y canal, quién se encarga, si es personal, su próximo paso, o su etapa (por_contactar, contactado, respondio, reunion_agendada, reunion_hecha, descartado). Manda solo lo que cambia; un texto vacío borra organización, dato o próximo paso. Pueden cambiarlo quien lo creó y su responsable. Si pasas el contacto a otra persona, le llega un aviso. Para agendar la reunión no basta cambiar la etapa: crea la reunión con crear_evento y este contacto, y el contacto pasa a «reunion_agendada». Para dejarlo de lado, etapa «descartado». El id sale de ver_contactos.',
     tipo: 'cambiar',
     entrada: {
       contacto: z.string().describe('Id del contacto (de ver_contactos)'),
@@ -220,6 +233,8 @@ export const contactos = [
       responsable: z.string().optional().describe('Id de quien se encarga (de ver_personas)'),
       personal: z.boolean().optional().describe('Que solo tú lo veas (solo quien lo creó puede cambiarlo)'),
       etapa: ETAPA.optional(),
+      proximo_paso: z.string().max(200).optional().describe('Qué sigue con este contacto: «Mandarle la presentación». Vacío lo quita, con su día'),
+      proximo_paso_para: z.string().optional().describe('Para qué día es el próximo paso, AAAA-MM-DD; vacío lo deja sin día'),
     },
     correr: async (args, ctx) => {
       const yo = await ctx.yo()
@@ -233,7 +248,7 @@ export const contactos = [
       // Un dato nuevo se mira por lo que es; si no se sabe, se queda el canal que tenía
       const canal = dato ? canalDe(dato, args.canal ?? (args.dato === undefined ? actual.canal : (deducirCanal(dato) ?? actual.canal))) : null
       if (dato && canal) revisarDato(canal, dato)
-      const nuevos = { nombre, organizacion: args.organizacion === undefined ? actual.organizacion : args.organizacion.trim() || null, canal, dato, responsable, personal }
+      const nuevos = { nombre, organizacion: args.organizacion === undefined ? actual.organizacion : args.organizacion.trim() || null, canal, dato, responsable, personal, ...pasoDe(actual, args) }
       // Como la app, se manda solo lo que cambió
       const cambios = Object.fromEntries(Object.entries(nuevos).filter(([campo, valor]) => valor !== actual[campo as keyof Contacto])) as TablesUpdate<'contactos'>
       if (args.etapa && args.etapa !== actual.etapa) {

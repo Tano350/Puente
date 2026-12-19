@@ -85,7 +85,7 @@ const MODOS = { sin: 'sin_asignar', uno: 'basta_con_uno', cada: 'cada_uno', pers
 // ---------- Lo que se cuenta de cada tarea ----------
 
 // Los grupos vigentes, id → nombre. Una tarea cuyo grupo se borró se muestra sin grupo (grupoVigente de la app)
-async function gruposVigentes(ctx: Contexto): Promise<Map<string, string>> {
+export async function gruposVigentes(ctx: Contexto): Promise<Map<string, string>> {
   return new Map(sinError(await ctx.base.from('temas').select('id, nombre').is('borrado_en', null)).map((t) => [t.id, t.nombre]))
 }
 

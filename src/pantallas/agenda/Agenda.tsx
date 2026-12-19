@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import { ConPastilla } from '../../componentes/ConPastilla.tsx'
 import { Aviso } from '../../componentes/Controles.tsx'
+import { FiltroUno, type Opcion } from '../../componentes/ElegirUno.tsx'
+import { Ficha } from '../../componentes/Ficha.tsx'
 import { InterruptorHoraDeChile, useHoraDeChile } from '../../componentes/HoraDeChile.tsx'
 import { Icono } from '../../componentes/Icono.tsx'
 import { SinConexion } from '../../componentes/SinConexion.tsx'
@@ -15,10 +17,11 @@ import { borrarEvento, cambiarEvento, ErrorDeEvento, ir as irAlEvento, marcarRat
 import { conMayuscula, diaEn, diaLargo, rango } from '../../datos/fechas.ts'
 import { useViaje } from '../../datos/grupo.ts'
 import { useInteresados, useTemas } from '../../datos/intereses.ts'
+import { motivoDe, useBloquesMios, useMisCalendarios } from '../../datos/misCalendarios.ts'
 import { nombreCompleto, primerNombre } from '../../datos/nombres.ts'
 import { useSesion } from '../../datos/sesion.tsx'
 import { useTextos } from '../../textos.ts'
-import { armarPiezas, deLosQueVoy, diaInicial, diasDe, mover, piezasDe, porDia, rangoAgendas, semanaDe, tituloMes, useAhora, type PiezaEvento, type PiezaOcupado, type Vista } from './AgendaDatos.ts'
+import { armarPiezas, deLosQueVoy, diaInicial, diasDe, mover, ordenar, piezasDe, piezaSoloTuya, porDia, rangoAgendas, semanaDe, tituloMes, useAhora, type Pieza, type PiezaEvento, type PiezaOcupado, type Vista } from './AgendaDatos.ts'
 import { AgendaDia } from './AgendaDia.tsx'
 import { AgendaMes } from './AgendaMes.tsx'
 import { AgendaPersona } from './AgendaPersona.tsx'
@@ -28,14 +31,19 @@ import { AvisoAgenda } from './AvisoAgenda.tsx'
 import { AvisoCalendario } from './AvisoCalendario.tsx'
 import { CrearEvento } from './CrearEvento.tsx'
 import { DetalleEvento } from './DetalleEvento.tsx'
+import { MapaDelDia } from './MapaDelDia.tsx'
+import { MisCalendarios } from './MisCalendarios.tsx'
 import { VistaFranja } from './VistaFranja.tsx'
 import estilos from './Agenda.module.css'
 
 const VISTAS: Vista[] = ['dia', 'semana', 'mes', 'personas']
+// «Organiza»: los de todos menos los tuyos
+const LOS_DEMAS = 'los demas'
 
-// Agenda: Día, Semana, Mes y Personas (lo de cada uno en el día), con "Todo" o "A los que voy".
-// Rutas: /agenda, /agenda/nuevo (con { contacto } en el estado si sale de un contacto), /agenda/:id y
-// /agenda/:id/editar (solo quien organiza o administra).
+// Calendario (en el código y en la dirección, agenda): Día, Semana, Mes y Personas (lo de cada uno en el día), con
+// "Todo" o "A los que voy", «Organiza» (los de alguien), el mapa del día y «Mis calendarios».
+// Rutas: /agenda, /agenda/nuevo (con { contacto } en el estado si sale de un contacto), /agenda/mapa (el día en el mapa),
+// /agenda/:id y /agenda/:id/editar (solo quien organiza o administra).
 // En el celular el evento, "Nuevo" y "Editar evento" ocupan la pantalla; en el computador van en la columna al lado de la vista.
 export function Agenda() {
   const textos = useTextos()
@@ -60,6 +68,8 @@ export function Agenda() {
   // Sin elegir, el celular abre en Día y el computador en Semana
   const [vistaElegida, setVista] = useState<Vista | null>(null)
   const [soloVoy, setSoloVoy] = useState(false)
+  // «Organiza»: el id de alguien, LOS_DEMAS o null (cualquiera)
+  const [organizador, setOrganizador] = useState<string | null>(null)
   // El día que se mira: la semana y el mes son los que lo contienen
   const [ancla, setAncla] = useState<string | null>(null)
   const [siguiendo, setSiguiendo] = useState<string | null>(null)
@@ -70,27 +80,28 @@ export function Agenda() {
   // En la vista Personas, de quién es el día que se mira (en el computador parte en "Tú"; en el celular, en la rejilla)
   const [quien, setQuien] = useState<string | null>(null)
   const pestanas = useRef<(HTMLButtonElement | null)[]>([])
-  // Un evento abierto desde Hoy o desde un contacto vuelve allá ("abrir: 'nota'" viene de "Escribir nota")
-  const estado = location.state as { desdeAqui?: boolean; contacto?: string; desde?: 'hoy' | 'contactos'; abrir?: 'nota' } | null
+  // Un evento abierto desde Hoy, desde un contacto o desde el mapa vuelve allá ("abrir: 'nota'" viene de "Escribir nota")
+  const estado = location.state as { desdeAqui?: boolean; contacto?: string; desde?: 'hoy' | 'contactos' | 'mapa'; abrir?: 'nota' } | null
   const desdeAqui = estado?.desdeAqui === true || estado?.desde !== undefined
   // Dónde está la pantalla al tocar "Deshacer" (el aviso dura más que la pantalla en que apareció)
   const actual = useRef({ id, desdeAqui })
   useEffect(() => {
     actual.current = { id, desdeAqui }
   })
-  // Lo de la agenda de cada uno (su Google Calendar y sus ratos): la semana entera, o el mes en la vista Mes, para
-  // no pedirlo de nuevo a cada día. Se calcula aquí porque los hooks van antes de cualquier return.
-  const sesionDentro = sesion.tipo === 'dentro' ? sesion.persona : null
-  const periodo = rangoAgendas(vistaElegida ?? (esComputador ? 'semana' : 'dia'), ancla ?? (sesionDentro ? diaInicial(sesionDentro, diaEn(ahora), viaje) : diaEn(ahora)))
-  const agendas = useAgendas(periodo.desde, periodo.hasta, sesionDentro !== null)
-  if (sesion.tipo !== 'dentro') return null
-  const yo = sesion.persona
-
+  const yo = sesion.tipo === 'dentro' ? sesion.persona : null
   const hoy = diaEn(ahora)
   const vista = vistaElegida ?? (esComputador ? 'semana' : 'dia')
-  const dia = ancla ?? diaInicial(yo, hoy, viaje)
+  const dia = ancla ?? (yo ? diaInicial(yo, hoy, viaje) : hoy)
+  // Lo de la agenda de cada uno (su Google Calendar y sus ratos) y lo de «Mis calendarios»: la semana entera, o el mes en
+  // la vista Mes, para no pedirlo de nuevo a cada día. Va aquí porque los hooks van antes de cualquier return.
+  const periodo = rangoAgendas(vista, dia)
+  const agendas = useAgendas(periodo.desde, periodo.hasta, yo !== null)
+  const misCalendarios = useMisCalendarios(yo?.id).data
+  const mios = useBloquesMios(yo?.id, Boolean(misCalendarios?.conectado && misCalendarios.elegidos.length > 0), periodo.primero, periodo.ultimo)
+  if (!yo) return null
   const lista = eventos.data
-  const abierto = id && id !== 'nuevo' ? lista?.find((e) => e.id === id) : undefined
+  const enMapa = id === 'mapa'
+  const abierto = id && id !== 'nuevo' && !enMapa ? lista?.find((e) => e.id === id) : undefined
   const desdeContacto = contactos?.find((c) => c.id === estado?.contacto)
   // Editan quien organiza y quien administra
   const puedeEditar = (evento: Evento) => evento.organizador === yo.id || yo.administra
@@ -107,7 +118,7 @@ export function Agenda() {
   if (nuevoDesde?.id !== contactoAntes?.id) setContactoAntes(nuevoDesde)
 
   // Un evento que ya no está (deshecho o cancelado) lleva a la agenda
-  if (lista && id && id !== 'nuevo' && !abierto) return <Navigate to="/agenda" replace />
+  if (lista && id && id !== 'nuevo' && !enMapa && !abierto) return <Navigate to="/agenda" replace />
   // Quien no puede editarlo vuelve al evento
   if (abierto && accion && !editando) return <Navigate to={`/agenda/${abierto.id}`} replace state={estado} />
 
@@ -129,6 +140,10 @@ export function Agenda() {
     setAncla(otro)
     setVista('dia')
   }
+
+  // El mapa es del día que se mira: si allá se cambia de día, el calendario queda en ese
+  if (enMapa)
+    return <MapaDelDia dia={dia} hoy={hoy} yo={yo} computador={esComputador} onDia={setAncla} onAbrir={(evento) => navigate(`/agenda/${evento.id}`, { state: { desde: 'mapa' } })} onVolver={cerrar} />
 
   const deshacer = async (cambio: () => Promise<unknown>) => {
     try {
@@ -209,7 +224,14 @@ export function Agenda() {
   // Lo tuyo de Google va con tus ratos; tus ratos salen de useOcupados
   const deTuGoogle = filas.filter((f) => f.persona === yo.id && f.origen === 'google')
   const piezas = armarPiezas(lista ?? [], asistentes ?? [], ocupados ?? [], yo, ahora, interesados, deTuGoogle, sinTitulo)
-  const porDias = porDia(soloVoy ? piezas.filter(deLosQueVoy) : piezas)
+  const ahoraMs = Date.parse(ahora)
+  // Lo de «Mis calendarios» lo ves solo tú: va en Día, Semana y Mes, pero no en Personas, que es lo que ve el grupo
+  const bloques = misCalendarios?.conectado && misCalendarios.elegidos.length > 0 ? (mios.data?.bloques ?? []) : []
+  const conLoMio = bloques.length === 0 ? piezas : ordenar([...piezas, ...bloques.map((b) => piezaSoloTuya(b, textos.agenda.misCalendarios.sinTitulo, ahoraMs))])
+  const seVe = (p: Pieza) =>
+    (!soloVoy || deLosQueVoy(p)) &&
+    (organizador === null || (p.tipo === 'evento' && (organizador === LOS_DEMAS ? p.evento.organizador !== yo.id : p.evento.organizador === organizador)))
+  const porDias = porDia(conLoMio.filter(seVe))
   const nombres = new Map((personas ?? []).map((p) => [p.id, primerNombre(p)]))
   const nombresDeTemas = new Map((temas ?? []).map((x) => [x.id, x.nombre]))
   const semana = semanaDe(dia)
@@ -225,7 +247,6 @@ export function Agenda() {
   // ---------- Personas: los que siguen en Puente, "Tú" primero y los demás por nombre ----------
   const activas = (personas ?? []).filter((p) => p.sacada_en === null && p.id !== yo.id).sort((a, b) => primerNombre(a).localeCompare(primerNombre(b), 'es'))
   const todas = [personas?.find((p) => p.id === yo.id) ?? yo, ...activas]
-  const ahoraMs = Date.parse(ahora)
   const deAlguien = (persona: string) => piezasDe(persona, yo.id, dia, piezas, filas, sinTitulo, ahoraMs)
   // En el computador el panel parte en "Tú"; en el celular, sin nadie elegido se ve la rejilla
   const mirada = quien ?? (esComputador ? yo.id : null)
@@ -271,7 +292,7 @@ export function Agenda() {
           <DetalleEvento
             evento={abierto}
             computador={false}
-            atras={estado?.desde === 'hoy' ? textos.hoy.titulo : estado?.desde === 'contactos' ? textos.contactos.titulo : undefined}
+            atras={estado?.desde === 'hoy' ? textos.hoy.titulo : estado?.desde === 'contactos' ? textos.contactos.titulo : estado?.desde === 'mapa' ? textos.mapaDia.titulo : undefined}
             conNota={estado?.abrir === 'nota'}
             onCerrar={cerrar}
             onEditar={puedeEditar(abierto) ? () => editar(abierto) : undefined}
@@ -324,6 +345,34 @@ export function Agenda() {
         {tv.aLosQueVoy}
       </button>
     </ConPastilla>
+  )
+  // «Organiza»: quienes tienen algún evento, "Tú" primero
+  const organizan = new Set((lista ?? []).map((e) => e.organizador))
+  const opcionesOrganiza: Opcion[] = [
+    { valor: null, texto: tv.cualquiera },
+    { valor: LOS_DEMAS, texto: tv.losDemas },
+    ...todas.filter((p) => organizan.has(p.id) || p.id === organizador).map((p) => ({ valor: p.id, texto: p.id === yo.id ? textos.agenda.personas.tu : nombreCompleto(p), persona: p })),
+  ]
+  const suNombre = organizador !== null && nombres.get(organizador)
+  const textoOrganiza = organizador === null ? tv.organiza : organizador === LOS_DEMAS ? tv.organizanLosDemas : organizador === yo.id ? textos.agenda.evento.organizasTu : suNombre ? textos.agenda.evento.organiza(suNombre) : tv.organiza
+  // En el celular, solo quién: así las tres fichas caben en una línea
+  const quienOrganiza = organizador === null ? tv.organiza : organizador === LOS_DEMAS ? tv.losDemas : organizador === yo.id ? textos.agenda.personas.tu : suNombre || tv.organiza
+  const fichas = (
+    <>
+      <FiltroUno
+        computador={esComputador}
+        etiqueta={tv.organiza}
+        texto={esComputador ? textoOrganiza : quienOrganiza}
+        completo={organizador === null ? undefined : textoOrganiza}
+        opciones={opcionesOrganiza}
+        elegida={organizador}
+        onElegir={setOrganizador}
+      />
+      <Ficha icono="lugar" onClick={() => ir('/agenda/mapa')}>
+        {tv.mapa}
+      </Ficha>
+      <MisCalendarios yo={yo.id} alTraer={mios.isError ? motivoDe(mios.error) : mios.data?.faltan ? 'parcial' : null} />
+    </>
   )
   // Las flechas van a cualquier día, semana o mes: antes, durante o después del viaje
   const flecha = (paso: number) => (
@@ -382,9 +431,10 @@ export function Agenda() {
         temas={nombresDeTemas}
         elegido={elegido?.id}
         pendiente={pendiente}
+        vacio={organizador === null ? undefined : tv.sinOrganizados}
         onAbrir={abrir}
         onIr={(pieza) => void irAl(pieza)}
-        onNuevo={() => ir('/agenda/nuevo')}
+        onNuevo={organizador === null ? () => ir('/agenda/nuevo') : undefined}
         onPrivado={(pieza) => void cambiarPrivado(pieza)}
         privando={privando}
       />
@@ -408,6 +458,7 @@ export function Agenda() {
               </span>
             </div>
             <SinConexion sobrePanel />
+            <InterruptorHoraDeChile activo={chile} onCambio={setChile} />
             <button type="button" className={estilos.nuevo} aria-pressed={id === 'nuevo'} onClick={() => (id === 'nuevo' ? cerrarNuevo() : ir('/agenda/nuevo'))}>
               <Icono nombre="mas" medida={18} trazo={2.25} />
               {tv.nuevoEvento}
@@ -416,9 +467,7 @@ export function Agenda() {
           <div className={estilos.controlesPc}>
             {pestanasVista}
             {vista !== 'personas' && filtro}
-            <span className={estilos.chilePc}>
-              <InterruptorHoraDeChile activo={chile} onCambio={setChile} />
-            </span>
+            {vista !== 'personas' && <div className={estilos.fichasPc}>{fichas}</div>}
           </div>
           <AvisoCalendario />
         </header>
@@ -445,7 +494,7 @@ export function Agenda() {
                     onEditar={puedeEditar(elegido) ? () => editar(elegido) : undefined}
                   />
                 ) : (
-                  !cargando && <p className={estilos.ladoVacio}>{(soloVoy ? tv.sinLosTuyos : tv.sinEventos)[vista]}</p>
+                  !cargando && <p className={estilos.ladoVacio}>{organizador !== null && vista !== 'personas' ? tv.sinOrganizados : (soloVoy ? tv.sinLosTuyos : tv.sinEventos)[vista]}</p>
                 ))}
             </aside>
           </div>
@@ -490,10 +539,13 @@ export function Agenda() {
       </div>
       {/* En Personas no hay qué filtrar: cada fila ya dice lo de cada uno */}
       {vista !== 'personas' && (
-        <div className={estilos.controles}>
-          {filtro}
-          {vista === 'dia' && <InterruptorHoraDeChile activo={chile} onCambio={setChile} />}
-        </div>
+        <>
+          <div className={estilos.controles}>
+            {filtro}
+            {vista === 'dia' && <InterruptorHoraDeChile activo={chile} onCambio={setChile} />}
+          </div>
+          <div className={estilos.fichas}>{fichas}</div>
+        </>
       )}
       <AvisoCalendario />
       <div id="agenda-vista" role="tabpanel" aria-labelledby={`agenda-${vista}`}>

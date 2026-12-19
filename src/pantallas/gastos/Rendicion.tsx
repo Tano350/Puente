@@ -11,6 +11,8 @@ import { nombreCompleto } from '../../datos/nombres.ts'
 import { useSesion } from '../../datos/sesion.tsx'
 import { Brillo, chispasDesde, empujon, Numero } from '../../movimiento/index.ts'
 import { useTextos } from '../../textos.ts'
+import { useFiltroGrupo } from './FiltroDatos.ts'
+import { FiltroGrupo } from './FiltroGrupo.tsx'
 import { diaDelGasto, resumir, usePorRendir, useSinParte, type PorRendir } from './RendicionDatos.ts'
 import { descargarRendicion } from './RendicionPdf.ts'
 import estilos from './Rendicion.module.css'
@@ -33,6 +35,8 @@ export function VistaRendicion({ computador, onCerrar, onAbrir }: { computador: 
   // Lo recién marcado se ve al tiro, mientras la base responde (cuenta solo el último toque de cada gasto)
   const [cambios, setCambios] = useState<Record<string, boolean>>({})
   const toques = useRef<Record<string, number>>({})
+  // Con un grupo elegido, la rendición (y su PDF) es solo de los gastos de ese grupo
+  const { grupo, elegirGrupo, esDelGrupo } = useFiltroGrupo()
   const [descargando, setDescargando] = useState(false)
   const ocupado = useRef(false)
   // La foto que se agrega desde una fila: un solo selector de archivos para todas, con el gasto al que va
@@ -40,7 +44,7 @@ export function VistaRendicion({ computador, onCerrar, onAbrir }: { computador: 
   const paraGasto = useRef<Gasto | null>(null)
   const [subiendo, setSubiendo] = useState<string | null>(null)
 
-  const filas = (lista ?? []).map((x) => (x.gasto.id in cambios ? { ...x, marcado: cambios[x.gasto.id] } : x))
+  const filas = (lista ?? []).filter((x) => esDelGrupo(x.gasto)).map((x) => (x.gasto.id in cambios ? { ...x, marcado: cambios[x.gasto.id] } : x))
   const { marcados, total, sinFoto } = resumir(filas)
 
   const alternar = async ({ gasto, marcado }: PorRendir) => {
@@ -62,7 +66,7 @@ export function VistaRendicion({ computador, onCerrar, onAbrir }: { computador: 
   }
 
   // Cada fila es un gasto en que tengo parte: por eso basta decir que sí a "tengoParte" en la regla de la foto.
-  // "Sin foto" abre la cámara o los archivos; la foto se achica y se sube al tiro, con aviso y Deshacer
+  // "Sin comprobante" abre la cámara o los archivos; lo elegido se sube al tiro, con aviso y Deshacer
   const agregarFoto = (gasto: Gasto) => {
     if (subiendo) return
     if (!estaConectado()) return aviso.mostrar(textos.gastos.detalle.necesitasConexion)
@@ -112,12 +116,12 @@ export function VistaRendicion({ computador, onCerrar, onAbrir }: { computador: 
     }
   }
 
-  const nota = <SinParte gastos={sinParte} centrada={!filas.length} onAbrir={onAbrir} />
+  const nota = <SinParte gastos={sinParte.filter(esDelGrupo)} centrada={!filas.length} onAbrir={onAbrir} />
   let cuerpo = null
   if (lista && !filas.length)
     cuerpo = (
       <>
-        <p className={estilos.vacio}>{t.vacio}</p>
+        <p className={estilos.vacio}>{lista.length ? textos.gastos.grupo.vacio : t.vacio}</p>
         {nota}
       </>
     )
@@ -162,13 +166,15 @@ export function VistaRendicion({ computador, onCerrar, onAbrir }: { computador: 
       </>
     )
 
-  const selector = <input ref={archivo} type="file" accept="image/*" tabIndex={-1} aria-hidden="true" className={estilos.archivo} onChange={(e) => void alElegirFoto(e)} />
+  const filtro = lista && <FiltroGrupo computador={computador} gastos={[...lista.map((x) => x.gasto), ...sinParte]} elegido={grupo} onElegir={elegirGrupo} />
+  const selector = <input ref={archivo} type="file" accept="image/*,application/pdf,.pdf" tabIndex={-1} aria-hidden="true" className={estilos.archivo} onChange={(e) => void alElegirFoto(e)} />
   if (computador) {
     const titulo = textos.gastos.pestanas.rendicion
     return (
       <>
         <PanelEncima etiqueta={titulo} cabecera={<h2 className={estilos.tituloPanel}>{titulo}</h2>} onCerrar={onCerrar ?? (() => {})}>
           <div className={estilos.raiz} data-computador="true">
+            {filtro}
             {cuerpo}
             {selector}
           </div>
@@ -179,6 +185,7 @@ export function VistaRendicion({ computador, onCerrar, onAbrir }: { computador: 
   }
   return (
     <div className={estilos.raiz}>
+      {filtro}
       {cuerpo}
       {selector}
       {/* Arriba del botón "Anotar gasto" */}
@@ -187,8 +194,8 @@ export function VistaRendicion({ computador, onCerrar, onAbrir }: { computador: 
   )
 }
 
-// Un gasto con su casilla: "Hoy, tu parte" (o "solo tuyo"), lo que rindes y la foto de la boleta.
-// "Sin foto" solo sale en lo marcado, que es lo que va al PDF; si puedes cambiar el gasto, es el botón que agrega la foto.
+// Un gasto con su casilla: "Hoy, tu parte" (o "solo tuyo"), lo que rindes y si tiene comprobante.
+// "Sin comprobante" solo sale en lo marcado, que es lo que va al PDF; si puedes cambiar el gasto, es el botón que lo agrega.
 function Fila({ fila, subiendo, onAlternar, onAgregarFoto }: { fila: PorRendir; subiendo: boolean; onAlternar: () => void; onAgregarFoto?: () => void }) {
   const t = useTextos().gastos.rendicion
   const { gasto, monto, marcado } = fila
@@ -231,7 +238,7 @@ function Fila({ fila, subiendo, onAlternar, onAgregarFoto }: { fila: PorRendir; 
           ) : faltaFoto && !onAgregarFoto ? (
             <span className={estilos.sinFoto}>{sinFoto}</span>
           ) : (
-            // Con el botón de "Sin foto" encima, esta línea solo guarda el lugar
+            // Con el botón de "Sin comprobante" encima, esta línea solo guarda el lugar
             <span className={estilos.sinFoto} aria-hidden="true" style={{ visibility: 'hidden' }}>
               {sinFoto}
             </span>
