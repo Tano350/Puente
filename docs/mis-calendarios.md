@@ -2,7 +2,7 @@
 
 Cada persona conecta su Google Calendar y ve en el Calendario de Puente, solo ella, los calendarios que elige. Aparte, con otro permiso, los eventos que crea en Puente se copian a uno de sus calendarios.
 
-Es otra cosa que «Tu calendario» (Tu perfil), el que ve el grupo: esos calendarios no salen aquí.
+Es otra cosa que «Tu calendario» (Tu perfil), el que ve el grupo: esos calendarios no salen en la lista. El tuyo va arriba, en su propia fila, que abre «Tu calendario».
 
 Todo pasa por `api/google-personal.ts`. Mientras le falten sus llaves, la ficha «Mis calendarios» no aparece y el resto funciona igual.
 

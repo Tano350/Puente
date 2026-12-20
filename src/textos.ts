@@ -264,7 +264,9 @@ export const es = {
       // Puente no está verificada en Google: a cada uno le sale esa pantalla, con este enlace para seguir
       // (\u{2060} no se ve: evita que la dirección se corte en el guion)
       avisoGoogle: 'Google avisará que no verificó Puente. Es normal: toca «Ir a puente-\u{2060}2027.vercel.app».',
-      soloTuLosVes: 'Solo tú los ves.',
+      // Tu calendario «The Bridge», en su propia fila sobre los demás
+      loVeElGrupo: 'Lo ve el grupo',
+      soloTuLosVes: 'Estos los ves solo tú.',
       // En cada bloque, donde va el lugar
       soloTu: 'Solo tú lo ves',
       sinTitulo: 'Sin título',

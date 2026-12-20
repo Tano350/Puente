@@ -28,6 +28,29 @@ test.describe('Mis calendarios', () => {
     await expect(hoja(page).getByText(m.avisoGoogle)).toHaveCount(0)
   })
 
+  test('tu calendario del viaje va aparte, sin interruptor, y abre «Tu calendario»', async ({ page }) => {
+    await abrir(page, AGENDA)
+    await conectar(page)
+    const suyo = hoja(page).getByRole('button', { name: /^Josefa: The Bridge/ })
+    await expect(suyo).toContainText(m.loVeElGrupo)
+    await expect(hoja(page).getByRole('switch', { name: 'Personal' })).toBeVisible()
+    await expect(hoja(page).getByRole('switch', { name: /The Bridge/ })).toHaveCount(0)
+    await suyo.click()
+    await expect(page.getByRole('heading', { name: es.tuCalendario.titulo, level: 1 })).toBeVisible()
+    await expect(hoja(page)).toHaveCount(0)
+    // Se vuelve al Calendario, no a Tu perfil
+    await page.getByRole('button', { name: es.secciones.agenda, exact: true }).click()
+    await expect(page.getByRole('heading', { name: a.titulo, level: 1 })).toBeVisible()
+  })
+
+  test('si todavía no eliges tu calendario del viaje, la lista va sola', async ({ page }) => {
+    await abrir(page, `${AGENDA}&calendario=elegir`)
+    await conectar(page)
+    await expect(hoja(page).getByRole('switch', { name: 'Personal' })).toBeVisible()
+    await expect(hoja(page).getByText(m.soloTuLosVes)).toBeVisible()
+    await expect(hoja(page).getByText('The Bridge')).toHaveCount(0)
+  })
+
   test('se ve solo lo del calendario que eliges, y no se puede abrir ni cambiar', async ({ page }) => {
     await abrir(page, AGENDA)
     await ver(page, a.vista.nombres.dia)
