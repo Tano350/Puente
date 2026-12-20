@@ -261,6 +261,9 @@ export const es = {
     misCalendarios: {
       titulo: 'Mis calendarios',
       paraQue: 'Elige qué ver aquí de tu Google Calendar. Solo tú lo ves.',
+      // Puente no está verificada en Google: a cada uno le sale esa pantalla, con este enlace para seguir
+      // (\u{2060} no se ve: evita que la dirección se corte en el guion)
+      avisoGoogle: 'Google avisará que no verificó Puente. Es normal: toca «Ir a puente-\u{2060}2027.vercel.app».',
       soloTuLosVes: 'Solo tú los ves.',
       // En cada bloque, donde va el lugar
       soloTu: 'Solo tú lo ves',

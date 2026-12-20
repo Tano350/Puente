@@ -13,6 +13,10 @@
   color: var(--sec-tarjeta);
 }
 
+.avisoGoogle {
+  margin-top: 10px;
+}
+
 .problema {
   margin: 10px 0 0;
   font-size: 15px;

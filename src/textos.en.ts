@@ -253,6 +253,7 @@ export const en: Textos = {
     misCalendarios: {
       titulo: 'My calendars',
       paraQue: 'Choose what to see here from your Google Calendar. Only you can see it.',
+      avisoGoogle: 'Google will say it hasn’t verified Puente. That’s normal: tap “Go to puente-\u{2060}2027.vercel.app”.',
       soloTuLosVes: 'Only you can see them.',
       soloTu: 'Only you can see it',
       sinTitulo: 'Untitled',
