@@ -107,6 +107,7 @@ export function MisCalendarios({ yo, alTraer }: { yo: string; alTraer: ProblemaM
               {textoProblema}
             </p>
           )}
+          {!conectado && <p className={`${estilos.nota} ${estilos.avisoGoogle}`}>{t.avisoGoogle}</p>}
           {!conectado || vencio ? (
             <div className={estilos.boton}>
               <BotonPrincipal apagado={sinRed} ocupado={ocupado} onClick={() => void hacer(() => conectar(yo))}>

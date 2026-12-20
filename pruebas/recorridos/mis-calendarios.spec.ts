@@ -19,6 +19,15 @@ async function conectar(page: Page) {
 const delDia = (page: Page, titulo: string) => panel(page, a.vista.nombres.dia).getByRole('listitem').filter({ hasText: titulo })
 
 test.describe('Mis calendarios', () => {
+  test('antes de conectar explica el aviso de Google; ya conectado, no', async ({ page }) => {
+    await abrir(page, AGENDA)
+    await page.getByRole('button', { name: m.titulo }).click()
+    await expect(hoja(page).getByText(m.avisoGoogle)).toBeVisible()
+    await hoja(page).getByRole('button', { name: m.conectar }).click()
+    await expect(hoja(page).getByRole('switch', { name: 'Personal' })).toBeVisible()
+    await expect(hoja(page).getByText(m.avisoGoogle)).toHaveCount(0)
+  })
+
   test('se ve solo lo del calendario que eliges, y no se puede abrir ni cambiar', async ({ page }) => {
     await abrir(page, AGENDA)
     await ver(page, a.vista.nombres.dia)
