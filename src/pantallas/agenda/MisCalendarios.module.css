@@ -17,6 +17,11 @@
   margin-top: 10px;
 }
 
+/* Lo que dice de la lista, más cerca de ella que de la fila de arriba */
+.deLaLista:not(:first-child) {
+  margin-top: 18px;
+}
+
 .problema {
   margin: 10px 0 0;
   font-size: 15px;
